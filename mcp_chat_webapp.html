@@ -1,0 +1,1470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank assistant, MCP demo</title>
+<style>
+:root{
+  --bg:#f4f5f1; --panel:#ffffff; --ink:#17231f; --muted:#667570; --line:#dde2dc; --soft:#eaede7;
+  --accent:#0d6b5b; --accent-ink:#ffffff; --accent-soft:#e0ede8; --user:#e4ece7;
+  --ok:#23804f; --warn:#a96d0c; --err:#b3261e; --code:#eef0ea;
+  --shadow:0 1px 2px rgba(20,35,30,.06),0 10px 30px rgba(20,35,30,.08);
+  --sans:"Avenir Next","Segoe UI",Inter,system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#161c1a;--panel:#1f2725;--ink:#e6ebe7;--muted:#8fa09a;--line:#34403c;--soft:#28322f;
+    --accent:#4fc3a6;--accent-ink:#0a1a16;--accent-soft:#223a34;--user:#27352f;--code:#121816;
+    --ok:#5fc78b;--warn:#e0a94c;--err:#f28b82;--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.4)}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+.shell{display:flex;height:100dvh}
+.app{display:flex;flex-direction:column;height:100dvh;flex:1;min-width:0}
+.sidebar{width:272px;flex:none;border-right:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;min-height:0}
+.sb-head{padding:12px}
+.newchat{width:100%;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:8px 12px;text-align:left}
+.newchat:hover{border-color:var(--accent)}
+.sb-list{flex:1;overflow:auto;padding:0 8px 8px}
+.conv{display:flex;align-items:center;gap:4px;border-radius:8px;padding:0 4px 0 10px;margin-bottom:2px}
+.conv:hover,.conv.active{background:var(--soft)}
+.conv .ct{flex:1;min-width:0;text-align:left;border:0;background:transparent;padding:7px 0}
+.conv .ct b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv .ct span{display:block;font-size:12px;color:var(--muted)}
+span.ct{flex:1;font-size:13.5px;padding:9px 0}
+.conv .del{border:0;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:6px;display:grid;place-items:center;opacity:0}
+.conv:hover .del,.conv:focus-within .del{opacity:1}
+.conv .del:hover{color:var(--err)}
+.conv .del svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.conv.confirm{background:var(--soft);padding-right:8px}
+.conv.confirm .mini{padding:2px 9px}
+.sb-empty{padding:10px;color:var(--muted);font-size:13px}
+.sb-foot{border-top:1px solid var(--line);padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.sb-foot .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.sb-foot .who b{color:var(--ink);font-weight:600}
+.sb-backdrop{display:none}
+@media (hover:none){.conv .del{opacity:1}}
+@media (max-width:900px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:30;box-shadow:var(--shadow)}
+  .sb-backdrop{display:block;position:fixed;inset:0;background:rgba(10,20,17,.4);z-index:25}
+}
+.top{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--bg)}
+.brand{font-family:var(--serif);font-size:18px;font-weight:600;letter-spacing:.1px;white-space:nowrap}
+.brand small{font:12.5px var(--sans);color:var(--muted);font-weight:400;margin-left:8px}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;min-width:0;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;font-size:13px}
+.pill:hover{border-color:var(--accent)}
+#mcpChipText{overflow:hidden;text-overflow:ellipsis;max-width:34vw}
+@media (min-width:900px){#mcpChipText{max-width:none}}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--ok)} .dot.busy{background:var(--warn);animation:pulse 1.1s infinite} .dot.auth{background:var(--warn)} .dot.error{background:var(--err)}
+@keyframes pulse{50%{opacity:.35}}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;user-select:none}
+.switch input{appearance:none;width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;margin:0;cursor:pointer;transition:background .15s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked{background:var(--accent)} .switch input:checked::after{transform:translateX(12px)}
+.icon{width:34px;height:34px;display:grid;place-items:center;border:0;background:transparent;border-radius:8px;color:var(--muted)}
+.icon:hover{background:var(--soft);color:var(--ink)}
+.icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+main{flex:1;overflow:auto;scroll-behavior:smooth}
+.chat{max-width:820px;margin:0 auto;padding:28px 20px 12px}
+.welcome{padding:7vh 0 10px}
+.welcome h1{font:600 31px/1.2 var(--serif);margin:0 0 8px;max-width:20em}
+.welcome p{margin:0 0 22px;color:var(--muted);max-width:38em}
+.sugg{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.sugg button{display:flex;justify-content:space-between;gap:16px;align-items:baseline;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:12px 4px;border-radius:0}
+.sugg button:hover{background:var(--soft)}
+.sugg .tag{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.sugg .tag.write{color:var(--warn)}
+.notice{margin-top:18px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;color:var(--muted)}
+.notice button{border:0;background:none;color:var(--accent);text-decoration:underline;padding:0}
+
+.msg{margin:0 0 22px}
+.msg.user{display:flex;justify-content:flex-end}
+.msg.user>div{max-width:85%}
+.bubble{background:var(--user);border-radius:16px 16px 4px 16px;padding:9px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.attached{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin-top:6px}
+.attached span,.chip{font-size:12.5px;border:1px solid var(--line);border-radius:6px;padding:2px 8px;background:var(--panel);color:var(--muted)}
+.turn{display:flex;gap:12px}
+.avatar{flex:none;width:26px;height:26px;border-radius:7px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font:600 13px var(--serif);margin-top:2px}
+.turn-body{min-width:0;flex:1}
+.seg{overflow-wrap:anywhere}
+.seg>*:first-child{margin-top:0} .seg>*:last-child{margin-bottom:0}
+.seg p{margin:.6em 0} .seg h2,.seg h3,.seg h4,.seg h5{font-family:var(--serif);margin:1.1em 0 .4em;line-height:1.25}
+.seg h2{font-size:21px}.seg h3{font-size:18px}.seg h4,.seg h5{font-size:16px}
+.seg ul,.seg ol{padding-left:1.4em;margin:.5em 0}
+.seg code{font:13px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px}
+.seg pre{background:var(--code);border-radius:10px;padding:12px 14px;overflow:auto;margin:.8em 0}
+.seg pre code{background:none;padding:0}
+.seg blockquote{margin:.8em 0;padding-left:14px;border-left:3px solid var(--line);color:var(--muted)}
+.seg a{color:var(--accent)} .seg hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.tablewrap{overflow-x:auto;margin:.8em 0}
+.seg table{border-collapse:collapse;font-size:14px;min-width:50%}
+.seg th,.seg td{border-bottom:1px solid var(--line);padding:6px 14px 6px 0;text-align:left;font-variant-numeric:tabular-nums}
+.seg th{font-weight:600;color:var(--muted);border-bottom-color:var(--ink)}
+.seg td.r,.seg th.r{text-align:right;padding-right:0;padding-left:14px}
+.seg+.tool,.tool+.seg,.tool+.tool{margin-top:10px}
+
+/* tool calls look like ledger receipts */
+.tool{border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:6px;background:var(--panel);font:13px/1.5 var(--mono)}
+.tool.run{border-left-color:var(--warn)} .tool.ok{border-left-color:var(--ok)} .tool.err{border-left-color:var(--err)} .tool.denied{border-left-color:var(--warn)}
+.tool summary{list-style:none;cursor:pointer;padding:8px 12px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tool summary::-webkit-details-marker{display:none}
+.tool summary::before{content:"+";color:var(--muted);width:1ch}
+.tool[open] summary::before{content:"\2212"}
+.tname{font-weight:600} .targs{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:8ch}
+.tstat{margin-left:auto;color:var(--muted)} .tool.ok .tstat{color:var(--ok)} .tool.err .tstat{color:var(--err)}
+.tbody{padding:2px 12px 12px;border-top:1px dashed var(--line)}
+.tbody .lab{font:12.5px var(--sans);color:var(--muted);margin:10px 0 4px}
+.tbody pre{margin:0;max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:var(--code);border-radius:6px;padding:8px 10px}
+.approve{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border-radius:6px;background:var(--accent-soft);font:13.5px var(--sans)}
+.approve button{border-radius:6px;padding:4px 14px;border:1px solid var(--accent)}
+.approve .yes{background:var(--accent);color:var(--accent-ink)} .approve .always,.approve .no{background:transparent}
+.err-msg{border:1px solid var(--err);color:var(--err);border-radius:8px;padding:9px 12px;font-size:14px;background:transparent;overflow-wrap:anywhere}
+.note{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:9px 12px;font-size:14px;margin-top:10px;overflow-wrap:anywhere}
+.err-msg small{display:block;color:var(--muted);margin-top:4px}
+.thinking{display:inline-flex;gap:4px;padding:6px 0}
+.thinking i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:pulse 1.2s infinite}
+.thinking i:nth-child(2){animation-delay:.2s}.thinking i:nth-child(3){animation-delay:.4s}
+
+.composer-wrap{padding:6px 20px 14px}
+.composer{position:relative;max-width:780px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:10px 12px 8px}
+.composer:focus-within{border-color:var(--accent)}
+.composer textarea{display:block;width:100%;border:0;outline:0;resize:none;background:transparent;max-height:200px;padding:4px 2px;line-height:1.5}
+.composer .row{display:flex;align-items:center;gap:8px;margin-top:4px}
+.composer .tools{display:flex;gap:6px;align-items:center;flex:1;flex-wrap:wrap}
+.mini{border:1px solid var(--line);background:transparent;border-radius:8px;padding:3px 10px;font-size:13px;color:var(--muted)}
+.mini:hover{color:var(--ink);border-color:var(--accent)}
+.badge{font-size:12.5px;color:var(--muted)}
+.send{width:34px;height:34px;border-radius:10px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+.send:disabled{opacity:.4;cursor:default}
+.send svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.attachments{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.attachments .chip button{border:0;background:none;color:var(--muted);padding:0 0 0 6px}
+.popover{position:absolute;left:8px;bottom:100%;margin-bottom:8px;width:min(460px,calc(100% - 16px));max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;z-index:5}
+.popover button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px}
+.popover button:hover{background:var(--soft)}
+.popover b{display:block;font-weight:600} .popover span{color:var(--muted);font-size:13px}
+.popover .empty{padding:10px;color:var(--muted);font-size:13.5px}
+
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:0;width:min(700px,94vw);max-height:90dvh;box-shadow:var(--shadow)}
+dialog[open]{display:flex;flex-direction:column;height:min(760px,90dvh)}
+#argsDialog[open],#logDialog[open]{height:auto;max-height:90dvh}
+#argsForm{display:flex;flex-direction:column;min-height:0}
+dialog::backdrop{background:rgba(10,20,17,.5)}
+.dlg-head{display:flex;align-items:center;padding:14px 20px 0}
+.dlg-head h2{margin:0;font:600 20px var(--serif);flex:1}
+.tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.dlg-body{padding:6px 20px 14px;overflow:auto;flex:1;min-height:0}
+.dlg-foot{display:flex;gap:10px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line)}
+.panel{display:none} .panel.on{display:block}
+.field{margin:14px 0 0} .field>label,.lab2{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.field input[type=text],.field input[type=password],.field input[type=url],.field input[type=number],.field select,.field textarea,.args input{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:7px 10px}
+.field textarea{min-height:110px;resize:vertical;font-size:14px}
+.field .hint{font-size:12.5px;color:var(--muted);margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:560px){.two{grid-template-columns:1fr}}
+.check{display:flex;gap:9px;align-items:flex-start;margin:14px 0 0;font-size:14px}
+.check input{margin-top:4px}
+.check small{display:block;color:var(--muted);font-size:12.5px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:7px 16px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--err)}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+.status{margin-top:12px;font-size:13.5px;padding:8px 12px;border-radius:8px;background:var(--soft);overflow-wrap:anywhere}
+.status.ok{color:var(--ok)} .status.error{color:var(--err)}
+.warn-box{margin-top:14px;font-size:13px;border:1px solid var(--warn);border-radius:8px;padding:8px 12px;color:var(--warn)}
+.sect{margin:20px 0 0;font:600 15px var(--serif)}
+.toollist{margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.toollist .toolrow{padding:8px 12px;border-bottom:1px solid var(--line);font-size:13.5px}
+.toollist .toolrow:last-child{border-bottom:0}
+.toollist label{display:flex;gap:10px;align-items:flex-start}
+.toollist label.ask{margin:6px 0 0 26px;font-size:12.5px;color:var(--muted);align-items:center}
+.toollist code{font:13px var(--mono)} .toollist small{display:block;color:var(--muted)}
+.copyrow{display:flex;gap:8px} .copyrow input{flex:1;font-family:var(--mono);font-size:12.5px}
+details.adv{margin-top:14px} details.adv summary{cursor:pointer;color:var(--muted);font-size:13.5px}
+.args .field:first-child{margin-top:4px}
+.log-entry{border-bottom:1px solid var(--line);font:12.5px/1.5 var(--mono)}
+.log-entry summary{padding:6px 2px;cursor:pointer;overflow-wrap:anywhere}
+.log-entry pre{margin:0 0 8px;white-space:pre-wrap;word-break:break-word;background:var(--code);padding:8px;border-radius:6px;max-height:260px;overflow:auto}
+.log-k{display:inline-block;min-width:4.5ch;color:var(--accent);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media (max-width:640px){.brand small{display:none}.top{padding:8px 10px;gap:6px}.brand{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Conversations">
+  <div class="sb-head"><button class="newchat" id="sbNew">New chat</button></div>
+  <div class="sb-list" id="sbList" role="list"></div>
+  <div class="sb-foot" id="sbFoot" hidden></div>
+</aside>
+<div class="sb-backdrop" id="sbBackdrop" hidden></div>
+<div class="app">
+  <header class="top">
+    <button class="icon" id="btnChats" title="Conversations" aria-label="Conversations"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/></svg></button>
+    <div class="brand">Bank assistant<small>MCP demo</small></div>
+    <div class="spacer"></div>
+    <button class="pill" id="mcpChip" title="MCP server status. Click to open the MCP settings."><span class="dot" id="mcpDot"></span><span id="mcpChipText">No MCP server</span></button>
+    <label class="switch" title="Let the model call the MCP tools"><input type="checkbox" id="useToolsToggle"><span>Tools</span></label>
+    <button class="icon" id="btnLog" title="Activity log" aria-label="Activity log"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg></button>
+    <button class="icon" id="btnNew" title="New chat" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="icon" id="btnSettings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main id="scroll"><div class="chat" id="chat"></div></main>
+
+  <footer class="composer-wrap">
+    <div class="composer" id="composer">
+      <div class="popover" id="popover" hidden></div>
+      <div class="attachments" id="attachments" hidden></div>
+      <textarea id="input" rows="1" placeholder="Ask a question, or ask about an account" aria-label="Message"></textarea>
+      <div class="row">
+        <div class="tools">
+          <button class="mini" id="btnPrompts" hidden>Prompts</button>
+          <button class="mini" id="btnResources" hidden>Resources</button>
+          <span class="badge" id="modelBadge"></span>
+        </div>
+        <button class="send" id="btnSend" aria-label="Send" title="Send"></button>
+      </div>
+    </div>
+  </footer>
+</div>
+</div>
+
+<dialog id="settings">
+  <div class="dlg-head"><h2>Settings</h2></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="model" aria-selected="true">Model</button>
+    <button role="tab" data-tab="mcp" aria-selected="false">MCP server</button>
+    <button role="tab" data-tab="behavior" aria-selected="false">Behavior</button>
+  </div>
+  <div class="dlg-body">
+    <section class="panel on" data-panel="model">
+      <div class="field"><label for="f_provider">Provider</label>
+        <select id="f_provider" data-path="provider"><option value="anthropic">Anthropic (Messages API)</option><option value="openai">OpenAI (Chat Completions, or any compatible gateway)</option></select></div>
+      <div data-when-provider="anthropic">
+        <div class="field"><label for="f_a_url">Base URL</label><input type="text" id="f_a_url" data-path="anthropic.baseUrl" autocomplete="off"><div class="hint">The app adds /v1/messages. Point this at your AI Gateway to route calls through it.</div></div>
+        <div class="field"><label for="f_a_key">API key</label><input type="password" id="f_a_key" data-path="anthropic.apiKey" autocomplete="off"></div>
+        <div class="field"><label for="f_a_model">Model</label><input type="text" id="f_a_model" data-path="anthropic.model" list="modelList" autocomplete="off"></div>
+        <div class="field"><label for="f_maxtok">Max output tokens</label><input type="number" id="f_maxtok" data-path="maxTokens" min="256" step="256"></div>
+      </div>
+      <div data-when-provider="openai">
+        <div class="field"><label for="f_o_url">Base URL</label><input type="text" id="f_o_url" data-path="openai.baseUrl" autocomplete="off"><div class="hint">Include /v1. The app adds /chat/completions.</div></div>
+        <div class="field"><label for="f_o_key">API key</label><input type="password" id="f_o_key" data-path="openai.apiKey" autocomplete="off"></div>
+        <div class="field"><label for="f_o_model">Model</label><input type="text" id="f_o_model" data-path="openai.model" list="modelList" autocomplete="off"></div>
+      </div>
+      <datalist id="modelList"></datalist>
+      <div class="field"><label for="f_sys">System prompt</label><textarea id="f_sys" data-path="systemPrompt" data-notrim></textarea></div>
+      <div class="btnrow"><button class="btn" id="btnLoadModels">Save and load model list</button></div>
+      <div class="status" id="modelStatus" hidden></div>
+      <div class="warn-box">The key is sent from this browser straight to the URL above. Use a restricted or demo key.</div>
+    </section>
+
+    <section class="panel" data-panel="mcp">
+      <div class="field"><label for="f_mcp_url">MCP server URL</label><input type="text" id="f_mcp_url" data-path="mcp.url" placeholder="https://host/mcp" autocomplete="off"></div>
+      <div class="field"><label for="f_mcp_auth">Authentication</label>
+        <select id="f_mcp_auth" data-path="mcp.auth">
+          <option value="none">None</option>
+          <option value="apikey">API key</option>
+          <option value="oauth_code">OAuth 2.0 authorization code with PKCE (user sign-in)</option>
+          <option value="oauth_cc">OAuth 2.0 client credentials</option>
+        </select></div>
+
+      <div data-when-auth="apikey">
+        <div class="two">
+          <div class="field"><label for="f_k_place">Send the key in</label><select id="f_k_place" data-path="mcp.apiKey.placement"><option value="header">A request header</option><option value="query">A query parameter</option></select></div>
+          <div class="field"><label for="f_k_name">Header or parameter name</label><input type="text" id="f_k_name" data-path="mcp.apiKey.name" autocomplete="off"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="f_k_prefix">Value prefix (optional)</label><input type="text" id="f_k_prefix" data-path="mcp.apiKey.prefix" data-notrim placeholder="Bearer " autocomplete="off"></div>
+          <div class="field"><label for="f_k_val">Key</label><input type="password" id="f_k_val" data-path="mcp.apiKey.value" autocomplete="off"></div>
+        </div>
+      </div>
+
+      <div data-when-auth="oauth_code">
+        <div class="two">
+          <div class="field"><label for="f_o_cid">Client ID (leave empty to register automatically)</label><input type="text" id="f_o_cid" data-path="mcp.oauth.clientId" autocomplete="off"></div>
+          <div class="field"><label for="f_o_sec">Client secret (only for confidential clients)</label><input type="password" id="f_o_sec" data-path="mcp.oauth.clientSecret" autocomplete="off"></div>
+        </div>
+        <div class="field"><label for="f_o_scope">Scope (optional)</label><input type="text" id="f_o_scope" data-path="mcp.oauth.scope" placeholder="customers:read accounts:read transfers:write" autocomplete="off"></div>
+        <div class="field"><label>Redirect URI to register with your authorization server</label>
+          <div class="copyrow"><input type="text" id="redirectUri" readonly><button class="btn" id="btnCopyRedirect">Copy</button></div>
+          <div class="hint" id="fileWarn" hidden>This page was opened from a file. Most authorization servers refuse file:// redirect URIs. Serve the folder (for example python3 -m http.server 8000) and open http://localhost:8000/mcp_chat_webapp.html.</div></div>
+        <details class="adv"><summary>Advanced: set the endpoints yourself</summary>
+          <div class="hint" style="margin-top:8px">Fill in both to skip discovery, for example when the server's metadata endpoints do not allow cross-origin requests.</div>
+          <div class="field"><label for="f_o_auth">Authorization endpoint</label><input type="text" id="f_o_auth" data-path="mcp.oauth.authUrl" autocomplete="off"></div>
+          <div class="field"><label for="f_o_tok">Token endpoint</label><input type="text" id="f_o_tok" data-path="mcp.oauth.tokenUrl" autocomplete="off"></div>
+        </details>
+      </div>
+
+      <div data-when-auth="oauth_cc">
+        <div class="field"><label for="f_c_tok">Token endpoint (leave empty to discover it)</label><input type="text" id="f_c_tok" data-path="mcp.cc.tokenUrl" autocomplete="off"></div>
+        <div class="two">
+          <div class="field"><label for="f_c_cid">Client ID</label><input type="text" id="f_c_cid" data-path="mcp.cc.clientId" autocomplete="off"></div>
+          <div class="field"><label for="f_c_sec">Client secret</label><input type="password" id="f_c_sec" data-path="mcp.cc.clientSecret" autocomplete="off"></div>
+        </div>
+        <div class="field"><label for="f_c_scope">Scope (optional)</label><input type="text" id="f_c_scope" data-path="mcp.cc.scope" autocomplete="off"></div>
+      </div>
+
+      <div data-when-auth="oauth_code oauth_cc">
+        <div class="field"><label for="f_cam">Send client credentials to the token endpoint</label>
+          <select id="f_cam" data-path="mcp.clientAuthMethod"><option value="body">In the request body</option><option value="basic">As an HTTP Basic header</option></select></div>
+      </div>
+
+      <div class="btnrow">
+        <button class="btn primary" id="btnConnect">Save and connect</button>
+        <button class="btn" id="btnDisconnect">Disconnect</button>
+        <button class="btn danger" id="btnSignOut" data-when-auth="oauth_code oauth_cc">Sign out</button>
+      </div>
+      <div class="status" id="mcpStatusLine">Not connected.</div>
+      <div id="toolListWrap" hidden>
+        <div class="sect">Tools offered to the model</div>
+        <div class="hint">Untick a tool to hide it from the model.</div>
+        <div class="toollist" id="toolList"></div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="behavior">
+      <label class="check"><input type="checkbox" data-path="useTools"><span>Let the model use the MCP tools<small>Same as the Tools switch in the header.</small></span></label>
+      <label class="check"><input type="checkbox" data-path="approveWrites"><span>Ask me before running a tool that changes data<small>Applies to every tool the server does not mark as read-only.</small></span></label>
+      <div class="field"><label for="f_rounds">Maximum tool rounds per question</label><input type="number" id="f_rounds" data-path="maxRounds" min="1" max="20"></div>
+      <label class="check"><input type="checkbox" data-path="saveSecrets"><span>Save keys and tokens on this device<small>Stored as plain text in this browser's local storage. Untick to keep only the URLs and options.</small></span></label>
+      <label class="check"><input type="checkbox" data-path="saveChats"><span>Save conversations on this device<small>Stored as plain text in this browser's local storage, kept separately for each signed-in user. They include tool results such as customer data. Unticking this deletes what was saved.</small></span></label>
+      <label class="check"><input type="checkbox" data-path="wipeOnSignOut"><span>Delete a user's saved conversations when they sign out<small>Applies to OAuth sign-in with a user.</small></span></label>
+      <div class="btnrow"><button class="btn danger" id="btnDeleteChats">Delete all conversations</button><button class="btn danger" id="btnClearAll">Clear all saved settings</button></div>
+    </section>
+  </div>
+  <div class="dlg-foot"><button class="btn" id="btnCancel">Cancel</button><button class="btn primary" id="btnSave">Save</button></div>
+</dialog>
+
+<dialog id="argsDialog">
+  <form method="dialog" class="args" id="argsForm">
+    <div class="dlg-head"><h2 id="argsTitle">Prompt</h2></div>
+    <div class="dlg-body" id="argsBody"></div>
+    <div class="dlg-foot"><button class="btn" type="button" id="argsCancel">Cancel</button><button class="btn primary" type="submit">Use prompt</button></div>
+  </form>
+</dialog>
+
+<dialog id="logDialog">
+  <div class="dlg-head"><h2>Activity log</h2></div>
+  <div class="dlg-body" id="logBody"></div>
+  <div class="dlg-foot"><button class="btn" id="logCopy">Copy log</button><button class="btn" id="logClear">Clear</button><button class="btn primary" id="logClose">Close</button></div>
+</dialog>
+
+<script>
+"use strict";
+/* ---------- constants and defaults ---------- */
+const STORE_KEY="mcpchat.settings.v1", TOKEN_KEY="mcpchat.tokens.v1", CLIENT_KEY="mcpchat.clients.v1";
+const PENDING_KEY="mcpchat.oauth.pending", RESULT_KEY="mcpchat.oauth.result";
+const PROTOCOL="2025-06-18";
+const DEFAULT_SYSTEM="You are a helpful assistant. Answer general questions directly. You also have tools for a bank: customers, accounts, balances, transactions and transfers. Use them whenever a question is about bank data, and never invent account data. Follow each tool's description. Keep answers short and use a Markdown table for lists of transactions or accounts.";
+const DEFAULTS={
+  provider:"anthropic",
+  anthropic:{baseUrl:"https://api.anthropic.com",apiKey:"",model:"claude-sonnet-5-5"},
+  openai:{baseUrl:"https://api.openai.com/v1",apiKey:"",model:"gpt-4o"},
+  maxTokens:4096, systemPrompt:DEFAULT_SYSTEM,
+  mcp:{url:"",auth:"none",
+    apiKey:{placement:"header",name:"X-API-Key",prefix:"",value:""},
+    oauth:{clientId:"",clientSecret:"",scope:"",authUrl:"",tokenUrl:""},
+    cc:{tokenUrl:"",clientId:"",clientSecret:"",scope:""},
+    clientAuthMethod:"body",disabledTools:[],alwaysAllow:[]},
+  useTools:true, approveWrites:true, maxRounds:8, saveSecrets:true,
+  saveChats:true, wipeOnSignOut:false, sidebarOpen:true
+};
+
+/* ---------- small helpers ---------- */
+const $=id=>document.getElementById(id);
+const $$=sel=>Array.from(document.querySelectorAll(sel));
+function h(tag,props,...kids){
+  const e=document.createElement(tag);
+  if(props)for(const[k,v]of Object.entries(props)){
+    if(k==="class")e.className=v; else if(k==="html")e.innerHTML=v;
+    else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);
+    else if(v===true)e.setAttribute(k,""); else if(v!==false&&v!=null)e.setAttribute(k,v);
+  }
+  for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)));}
+  return e;
+}
+const clone=o=>JSON.parse(JSON.stringify(o));
+function merge(base,over){
+  if(over&&typeof over==="object"&&!Array.isArray(over)){
+    for(const k of Object.keys(over)){
+      if(base[k]&&typeof base[k]==="object"&&!Array.isArray(base[k]))merge(base[k],over[k]); else base[k]=over[k];
+    }
+  }
+  return base;
+}
+const getPath=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
+function setPath(o,p,v){const ks=p.split(".");const last=ks.pop();const t=ks.reduce((a,k)=>(a[k]??={}),o);t[last]=v;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const isAbort=e=>e&&e.name==="AbortError";
+function safeParse(s){try{return JSON.parse(s)}catch{return undefined}}
+function b64url(bytes){let s="";bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function randomString(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return b64url(a).slice(0,n);}
+async function s256(v){return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))));}
+function mkSignal(user,ms){
+  const c=new AbortController();
+  const t=setTimeout(()=>c.abort(new Error("Timed out after "+Math.round(ms/1000)+" seconds")),ms);
+  const onAbort=()=>c.abort(user.reason);
+  if(user){if(user.aborted)onAbort();else user.addEventListener("abort",onAbort,{once:true});}
+  return{signal:c.signal,done:()=>{clearTimeout(t);if(user)user.removeEventListener("abort",onAbort);}};
+}
+function redirectUri(){return location.href.split(/[?#]/)[0];}
+function withQuery(url,q){
+  if(!q||!Object.keys(q).length)return url;
+  const u=new URL(url);for(const[k,v]of Object.entries(q))u.searchParams.set(k,v);return u.toString();
+}
+
+/* ---------- OAuth popup callback (runs inside the popup window) ---------- */
+const IS_CALLBACK=(()=>{
+  try{
+    const p=new URLSearchParams(location.search);
+    if(!p.has("state")||!(p.has("code")||p.has("error")))return false;
+    if(localStorage.getItem(PENDING_KEY)!==p.get("state"))return false;
+    const result={type:"mcpchat-oauth",state:p.get("state"),code:p.get("code"),error:p.get("error"),error_description:p.get("error_description")};
+    localStorage.setItem(RESULT_KEY,JSON.stringify(result));
+    try{if(window.opener)window.opener.postMessage(result,"*");}catch{}
+    document.body.innerHTML='<p style="font:16px system-ui;padding:2rem">Sign-in complete. You can close this window.</p>';
+    setTimeout(()=>window.close(),300);
+    return true;
+  }catch{return false;}
+})();
+
+/* ---------- state ---------- */
+let settings=clone(DEFAULTS);
+const oauth={tokens:null,cc:null,refreshing:null,cancel:null};
+const mcp={status:"off",statusText:"",sessionId:null,protocolVersion:null,tools:[],prompts:[],resources:[],serverInfo:{},instructions:"",caps:{},nextId:1,resourceMetadataUrl:null};
+const chatState={history:[],busy:false,abort:null,attachments:[],turn:null,failures:0,noticed:false,conv:null,replaying:false};
+const logs=[];
+
+function loadSettings(){
+  try{const raw=localStorage.getItem(STORE_KEY);settings=merge(clone(DEFAULTS),raw?JSON.parse(raw):{});}catch{settings=clone(DEFAULTS);}
+  try{const t=localStorage.getItem(TOKEN_KEY);if(t)oauth.tokens=JSON.parse(t);}catch{}
+}
+function saveSettings(){
+  try{
+    const c=clone(settings);
+    if(!c.saveSecrets){c.anthropic.apiKey="";c.openai.apiKey="";c.mcp.apiKey.value="";c.mcp.oauth.clientSecret="";c.mcp.cc.clientSecret="";}
+    localStorage.setItem(STORE_KEY,JSON.stringify(c));
+    persistTokens();
+  }catch(e){log("APP","Could not save settings",String(e));}
+}
+function persistTokens(){
+  try{
+    if(settings.saveSecrets&&oauth.tokens)localStorage.setItem(TOKEN_KEY,JSON.stringify(oauth.tokens)); else localStorage.removeItem(TOKEN_KEY);
+  }catch{}
+}
+function loadClients(){try{return JSON.parse(localStorage.getItem(CLIENT_KEY)||"{}")}catch{return{}}}
+function saveClient(key,c){try{const all=loadClients();all[key]=c;localStorage.setItem(CLIENT_KEY,JSON.stringify(all));}catch{}}
+
+/* ---------- activity log ---------- */
+function maskHeaders(hd){
+  const o={};for(const[k,v]of Object.entries(hd||{})){o[k]=/authorization|api-key|x-api-key/i.test(k)?String(v).slice(0,10)+"…":v;}return o;
+}
+function trunc(v,n=4000){let s=typeof v==="string"?v:JSON.stringify(v,null,2);if(s&&s.length>n)s=s.slice(0,n)+"\n…["+(s.length-n)+" more characters]";return s;}
+function log(kind,summary,detail){
+  logs.push({t:new Date(),kind,summary,detail:detail===undefined?"":trunc(detail)});
+  if(logs.length>300)logs.shift();
+}
+function renderLog(){
+  const body=$("logBody");body.textContent="";
+  if(!logs.length){body.append(h("p",{class:"hint"},"Nothing yet. MCP, OAuth and model calls appear here, with keys masked."));return;}
+  for(const l of logs.slice().reverse()){
+    body.append(h("details",{class:"log-entry"},
+      h("summary",{},l.t.toLocaleTimeString()+" ",h("span",{class:"log-k"},l.kind)," "+l.summary),
+      l.detail?h("pre",{},l.detail):null));
+  }
+}
+
+/* ---------- markdown (small and HTML-safe) ---------- */
+function md(src){
+  const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const codes=[];
+  src=src.replace(/```[^\n]*\n([\s\S]*?)(```|$)/g,(m,c)=>{codes.push("<pre><code>"+esc(c.replace(/\n$/,""))+"</code></pre>");return"\n@@CODE"+(codes.length-1)+"@@\n";});
+  const inline=s=>{
+    s=esc(s);const ic=[];
+    s=s.replace(/`([^`]+)`/g,(m,c)=>{ic.push("<code>"+c+"</code>");return"@@IC"+(ic.length-1)+"@@";});
+    s=s.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g,"$1<em>$2</em>");
+    s=s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return s.replace(/@@IC(\d+)@@/g,(m,i)=>ic[i]);
+  };
+  const cells=r=>r.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(c=>c.trim());
+  const isSep=l=>/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const isBlock=l=>/^(#{1,4})\s/.test(l)||/^\s*[-*+]\s+/.test(l)||/^\s*\d+[.)]\s+/.test(l)||/^>\s?/.test(l)||/^@@CODE\d+@@$/.test(l.trim());
+  const lines=src.split("\n");const out=[];let i=0,m;
+  while(i<lines.length){
+    const l=lines[i];
+    if(/^@@CODE\d+@@$/.test(l.trim())){out.push(codes[+l.trim().match(/\d+/)[0]]);i++;continue;}
+    if(!l.trim()){i++;continue;}
+    if((m=l.match(/^(#{1,4})\s+(.*)$/))){const n=m[1].length+1;out.push("<h"+n+">"+inline(m[2])+"</h"+n+">");i++;continue;}
+    if(/^\s*(-{3,}|\*{3,})\s*$/.test(l)){out.push("<hr>");i++;continue;}
+    if(l.includes("|")&&i+1<lines.length&&isSep(lines[i+1])){
+      const head=cells(l);const al=cells(lines[i+1]).map(c=>/:$/.test(c)?"r":"");i+=2;const rows=[];
+      while(i<lines.length&&lines[i].includes("|")&&lines[i].trim()){rows.push(cells(lines[i]));i++;}
+      out.push('<div class="tablewrap"><table><thead><tr>'+head.map((c,k)=>'<th class="'+(al[k]||"")+'">'+inline(c)+"</th>").join("")+"</tr></thead><tbody>"+
+        rows.map(r=>"<tr>"+head.map((_,k)=>'<td class="'+(al[k]||"")+'">'+inline(r[k]||"")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div>");
+      continue;
+    }
+    if(/^\s*[-*+]\s+/.test(l)){const it=[];while(i<lines.length&&/^\s*[-*+]\s+/.test(lines[i])){it.push(lines[i].replace(/^\s*[-*+]\s+/,""));i++;}out.push("<ul>"+it.map(x=>"<li>"+inline(x)+"</li>").join("")+"</ul>");continue;}
+    if(/^\s*\d+[.)]\s+/.test(l)){const it=[];while(i<lines.length&&/^\s*\d+[.)]\s+/.test(lines[i])){it.push(lines[i].replace(/^\s*\d+[.)]\s+/,""));i++;}out.push("<ol>"+it.map(x=>"<li>"+inline(x)+"</li>").join("")+"</ol>");continue;}
+    if(/^>\s?/.test(l)){const it=[];while(i<lines.length&&/^>\s?/.test(lines[i])){it.push(lines[i].replace(/^>\s?/,""));i++;}out.push("<blockquote>"+inline(it.join("\n")).replace(/\n/g,"<br>")+"</blockquote>");continue;}
+    const para=[];
+    while(i<lines.length&&lines[i].trim()&&!isBlock(lines[i])&&!(lines[i].includes("|")&&i+1<lines.length&&isSep(lines[i+1]))){para.push(lines[i]);i++;}
+    if(!para.length){para.push(lines[i]);i++;}
+    out.push("<p>"+para.map(inline).join("<br>")+"</p>");
+  }
+  return out.join("\n");
+}
+
+/* ---------- MCP client (Streamable HTTP) ---------- */
+class AuthRequired extends Error{constructor(m){super(m||"Sign-in required");this.name="AuthRequired";}}
+class RpcError extends Error{constructor(code,msg){super(msg);this.code=code;this.name="RpcError";}}
+function corsHint(e){
+  return"Could not reach the MCP server ("+(e&&e.message||e)+"). If the address is right, this is usually CORS: the server must allow the headers Authorization, Content-Type, Accept, Mcp-Session-Id and Mcp-Protocol-Version, and expose Mcp-Session-Id and WWW-Authenticate. The browser's console shows the exact reason.";
+}
+async function mcpAuth(){
+  const m=settings.mcp;
+  if(m.auth==="apikey"){
+    const k=m.apiKey;if(!k.value)throw new Error("No MCP API key is set.");
+    return k.placement==="query"?{headers:{},query:{[k.name]:k.value}}:{headers:{[k.name]:(k.prefix||"")+k.value},query:{}};
+  }
+  if(m.auth==="oauth_code"){const t=await validAccessToken();if(!t)throw new AuthRequired("Sign-in required. Open Settings, MCP server, and choose Save and connect.");return{headers:{Authorization:"Bearer "+t},query:{}};}
+  if(m.auth==="oauth_cc"){const t=await clientCredentialsToken();return{headers:{Authorization:"Bearer "+t},query:{}};}
+  return{headers:{},query:{}};
+}
+async function readSse(res,id){
+  const reader=res.body.getReader();const dec=new TextDecoder();let buf="";
+  const parseBlock=block=>{
+    const data=block.split(/\r?\n/).filter(l=>l.startsWith("data:")).map(l=>l.slice(5).replace(/^ /,"")).join("\n");
+    if(!data)return null;const msg=safeParse(data);
+    return msg&&msg.id===id&&(msg.result!==undefined||msg.error)?msg:null;
+  };
+  for(;;){
+    const{value,done}=await reader.read();
+    if(value)buf+=dec.decode(value,{stream:true});
+    let mm;
+    while((mm=buf.match(/\r?\n\r?\n/))){
+      const block=buf.slice(0,mm.index);buf=buf.slice(mm.index+mm[0].length);
+      const msg=parseBlock(block);if(msg){reader.cancel().catch(()=>{});return msg;}
+    }
+    if(done)break;
+  }
+  const last=parseBlock(buf);if(last)return last;
+  throw new Error("The MCP server's event stream ended without a response.");
+}
+async function mcpPost(msg,userSignal,attempt=0){
+  const isInit=msg.method==="initialize";
+  const headers={"Content-Type":"application/json","Accept":"application/json, text/event-stream"};
+  if(mcp.sessionId&&!isInit)headers["Mcp-Session-Id"]=mcp.sessionId;
+  if(mcp.protocolVersion&&!isInit)headers["Mcp-Protocol-Version"]=mcp.protocolVersion;
+  const auth=await mcpAuth();
+  Object.assign(headers,auth.headers);
+  const url=withQuery(settings.mcp.url,auth.query);
+  const sig=mkSignal(userSignal,60000);const t0=performance.now();let res;
+  try{res=await fetch(url,{method:"POST",headers,body:JSON.stringify(msg),signal:sig.signal});}
+  catch(e){
+    sig.done();
+    if(isAbort(e)||(e&&/Timed out/.test(e.message)))throw e;
+    log("MCP",(msg.method||"response")+" failed before a response",{error:String(e),url:url.replace(/(key|token)=[^&]+/i,"$1=…"),headers:maskHeaders(headers)});
+    throw new Error(corsHint(e));
+  }
+  try{
+    const sid=res.headers.get("Mcp-Session-Id");if(sid)mcp.sessionId=sid;
+    const ms=Math.round(performance.now()-t0);
+    if(res.status===401){
+      const www=res.headers.get("WWW-Authenticate")||"";const mm=www.match(/resource_metadata="?([^",\s]+)"?/);if(mm)mcp.resourceMetadataUrl=mm[1];
+      log("MCP",(msg.method||"message")+" returned 401 ("+ms+" ms)",{www_authenticate:www,request:msg});
+      if(attempt===0){
+        if(settings.mcp.auth==="oauth_code"&&oauth.tokens&&oauth.tokens.refresh_token){try{await refreshTokens();return await mcpPost(msg,userSignal,1);}catch(e){if(!(e instanceof AuthRequired))throw e;}}
+        if(settings.mcp.auth==="oauth_cc"){oauth.cc=null;return await mcpPost(msg,userSignal,1);}
+      }
+      throw new AuthRequired(settings.mcp.auth==="apikey"?"The MCP server rejected the API key (401).":settings.mcp.auth==="none"?"The MCP server needs authentication (401). Choose an authentication method in Settings.":"The MCP server rejected the access token (401). Sign in again from Settings.");
+    }
+    if(res.status===404&&mcp.sessionId&&!isInit&&attempt===0){
+      log("MCP","Session expired (404), starting a new one");
+      await mcpInitialize();return await mcpPost(msg,userSignal,1);
+    }
+    if(!res.ok){
+      const text=await res.text().catch(()=> "");
+      log("MCP",(msg.method||"message")+" returned HTTP "+res.status+" ("+ms+" ms)",{request:msg,response:text});
+      if(res.status===403)throw new Error("The MCP server refused the request (403). The signed-in user may lack permission for this action.");
+      if(!text.trim())throw new Error("The MCP server returned HTTP "+res.status+" with no details. "+(res.status>=500?"The service may have a problem, or you may not have permission to use this.":"You may not have permission to use this."));
+      throw new Error("The MCP server returned HTTP "+res.status+": "+text.slice(0,300));
+    }
+    if(msg.id===undefined){await res.text().catch(()=>{});log("MCP",msg.method+" sent ("+res.status+")");return null;}
+    const ct=res.headers.get("Content-Type")||"";
+    const out=ct.includes("text/event-stream")?await readSse(res,msg.id):await res.json();
+    log("MCP",msg.method+(msg.params&&msg.params.name?" "+msg.params.name:"")+" ("+ms+" ms"+(ct.includes("event-stream")?", stream":"")+")",{request:msg,response:out});
+    return out;
+  }finally{sig.done();}
+}
+async function mcpRpc(method,params,signal){
+  const id=mcp.nextId++;const r=await mcpPost({jsonrpc:"2.0",id,method,params},signal);
+  if(r.error)throw new RpcError(r.error.code,(r.error.message||"").trim()||("The MCP server returned an error with no details (code "+r.error.code+"). You may not have permission to use this."));
+  return r.result;
+}
+const mcpNotify=(method,params)=>mcpPost({jsonrpc:"2.0",method,params});
+async function mcpInitialize(){
+  mcp.sessionId=null;mcp.protocolVersion=null;
+  const r=await mcpRpc("initialize",{protocolVersion:PROTOCOL,capabilities:{},clientInfo:{name:"bank-mcp-chat",version:"1.0.0"}});
+  mcp.protocolVersion=r.protocolVersion||PROTOCOL;mcp.serverInfo=r.serverInfo||{};mcp.instructions=r.instructions||"";mcp.caps=r.capabilities||{};
+  await mcpNotify("notifications/initialized");
+}
+async function listAll(method,key){
+  let cursor,all=[];
+  for(let i=0;i<20;i++){const r=await mcpRpc(method,cursor?{cursor}:{});all=all.concat(r[key]||[]);cursor=r.nextCursor;if(!cursor)break;}
+  return all;
+}
+async function connectMcp(){
+  if(!settings.mcp.url){setMcpStatus("off");return{ok:false,error:"No MCP server URL is set."};}
+  setMcpStatus("busy","Connecting to the MCP server");
+  try{
+    await mcpInitialize();
+    mcp.tools=await listAll("tools/list","tools");
+    mcp.prompts=[];mcp.resources=[];
+    try{mcp.prompts=await listAll("prompts/list","prompts");}catch(e){log("MCP","prompts/list not available",String(e.message||e));}
+    try{mcp.resources=await listAll("resources/list","resources");}catch(e){log("MCP","resources/list not available",String(e.message||e));}
+    setMcpStatus("ok");return{ok:true};
+  }catch(e){
+    mcp.tools=[];mcp.prompts=[];mcp.resources=[];
+    if(e instanceof AuthRequired)setMcpStatus("auth",e.message);else setMcpStatus("error",e.message);
+    return{ok:false,error:e.message,auth:e instanceof AuthRequired};
+  }
+}
+async function disconnectMcp(){
+  const sid=mcp.sessionId;
+  if(sid&&settings.mcp.url){try{await fetch(settings.mcp.url,{method:"DELETE",headers:{"Mcp-Session-Id":sid,...(await mcpAuth().then(a=>a.headers).catch(()=>({})))}});}catch{}}
+  mcp.sessionId=null;mcp.protocolVersion=null;mcp.tools=[];mcp.prompts=[];mcp.resources=[];
+  setMcpStatus("off");
+}
+function setMcpStatus(st,text){
+  mcp.status=st;mcp.statusText=text||"";
+  const dot=$("mcpDot"),label=$("mcpChipText");if(!dot)return;
+  dot.className="dot"+({ok:" ok",busy:" busy",auth:" auth",error:" error"}[st]||"");
+  const n=mcp.tools.length;
+  label.textContent={off:settings.mcp.url?"MCP not connected":"No MCP server",busy:"Connecting to MCP",ok:(mcp.serverInfo.name||"MCP server")+", "+n+(n===1?" tool":" tools"),auth:"Sign-in needed",error:"MCP error"}[st];
+  $("mcpChip").title=text||"MCP server status. Click to open the MCP settings.";
+  $("btnPrompts").hidden=!(st==="ok"&&mcp.prompts.length);
+  $("btnResources").hidden=!(st==="ok"&&mcp.resources.length);
+  const line=$("mcpStatusLine");
+  if(line){
+    line.className="status"+(st==="ok"?" ok":st==="error"||st==="auth"?" error":"");
+    line.textContent=st==="ok"?"Connected to "+(mcp.serverInfo.name||"the MCP server")+(mcp.serverInfo.version?" "+mcp.serverInfo.version:"")+". "+n+" tools, "+mcp.prompts.length+" prompts, "+mcp.resources.length+" resources.":
+      st==="busy"?(text||"Connecting…"):st==="off"?"Not connected.":text;
+  }
+  renderToolList();renderWelcomeNotice();renderSidebar();
+}
+
+/* ---------- OAuth 2.0 (authorization code with PKCE, client credentials) ---------- */
+async function fetchJson(url){const r=await fetch(url,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}
+async function discoverOAuth(){
+  const o=settings.mcp.oauth;const mu=new URL(settings.mcp.url);
+  const resourceId=mu.origin+mu.pathname.replace(/\/+$/,"")||mu.origin;
+  if(o.authUrl&&o.tokenUrl){log("OAuth","Using the endpoints from Settings");return{issuer:new URL(o.authUrl).origin,authorization_endpoint:o.authUrl,token_endpoint:o.tokenUrl,resource:resourceId};}
+  const cands=[];
+  if(mcp.resourceMetadataUrl)cands.push(mcp.resourceMetadataUrl);
+  else{
+    try{
+      const r=await fetch(settings.mcp.url,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:0,method:"initialize",params:{protocolVersion:PROTOCOL,capabilities:{},clientInfo:{name:"bank-mcp-chat",version:"1.0.0"}}})});
+      const mm=(r.headers.get("WWW-Authenticate")||"").match(/resource_metadata="?([^",\s]+)"?/);
+      log("OAuth","Probe of the MCP URL returned "+r.status,{www_authenticate:r.headers.get("WWW-Authenticate")});
+      if(mm)cands.push(mm[1]);
+    }catch(e){log("OAuth","Probe of the MCP URL failed",String(e));}
+  }
+  const path=mu.pathname.replace(/\/+$/,"");
+  cands.push(mu.origin+"/.well-known/oauth-protected-resource"+path,mu.origin+"/.well-known/oauth-protected-resource");
+  let prm=null;
+  for(const u of cands){try{prm=await fetchJson(u);log("OAuth","Protected resource metadata found",{url:u,metadata:prm});break;}catch(e){log("OAuth","No metadata at "+u,String(e));}}
+  const issuer=(prm&&prm.authorization_servers&&prm.authorization_servers[0])||mu.origin;
+  const iu=new URL(issuer);const ipath=iu.pathname.replace(/\/+$/,"");
+  const asCands=[iu.origin+"/.well-known/oauth-authorization-server"+ipath,iu.origin+"/.well-known/openid-configuration"+ipath,issuer.replace(/\/+$/,"")+"/.well-known/openid-configuration"];
+  let meta=null;
+  for(const u of asCands){try{const j=await fetchJson(u);if(j.authorization_endpoint||j.token_endpoint){meta=j;log("OAuth","Authorization server metadata found",{url:u,metadata:j});break;}}catch(e){log("OAuth","No metadata at "+u,String(e));}}
+  if(!meta)throw new Error("Could not find the authorization server's metadata. If its address is not on the MCP server's origin or it blocks cross-origin requests, set the endpoints under Advanced.");
+  if(meta.code_challenge_methods_supported&&!meta.code_challenge_methods_supported.includes("S256"))throw new Error("The authorization server does not support PKCE with S256.");
+  return{...meta,issuer:meta.issuer||issuer,resource:(prm&&prm.resource)||resourceId,scopes_supported:(prm&&prm.scopes_supported)||meta.scopes_supported};
+}
+async function explainNetworkFailure(url,what){
+  const origin=location.protocol==="file:"||location.origin==="null"?"null (the page was opened from a file; serve it over http://localhost instead)":location.origin;
+  let reachable=false;
+  try{await fetch(url,{mode:"no-cors",cache:"no-store"});reachable=true;}catch{}
+  log("OAuth","Network failure calling the "+what,{url,reachable_without_cors:reachable,page_origin:origin});
+  if(reachable)return"The "+what+" ("+url+") is reachable, but it did not allow this page's origin, "+origin+", so the browser blocked the answer (CORS). Add that origin to the authorization server. In Keycloak: Clients, your client, Settings, Web origins.";
+  return"Could not connect to the "+what+" at "+url+". Check the address, the certificate, and that the page and the server both use http or both use https.";
+}
+async function tokenRequest(endpoint,params,client,methods){
+  const body=new URLSearchParams(params);
+  const headers={"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"};
+  const useBasic=client.secret&&(settings.mcp.clientAuthMethod==="basic"||(methods&&methods.includes("client_secret_basic")&&!methods.includes("client_secret_post")));
+  if(useBasic)headers.Authorization="Basic "+btoa(unescape(encodeURIComponent(client.id+":"+client.secret)));
+  else{body.set("client_id",client.id);if(client.secret)body.set("client_secret",client.secret);}
+  let res;
+  try{res=await fetch(endpoint,{method:"POST",headers,body});}
+  catch(e){throw new Error(await explainNetworkFailure(endpoint,"token endpoint"));}
+  const text=await res.text();const j=safeParse(text)||{};
+  log("OAuth","Token request "+params.grant_type+" returned "+res.status,{endpoint,params:{...params,code:params.code?"…":undefined,code_verifier:params.code_verifier?"…":undefined,refresh_token:params.refresh_token?"…":undefined},response:res.ok?{...j,access_token:"…",refresh_token:j.refresh_token?"…":undefined}:j});
+  if(!res.ok)throw new Error("Token endpoint: "+(j.error_description||j.error||("HTTP "+res.status)));
+  if(!j.access_token)throw new Error("Token endpoint did not return an access token.");
+  return j;
+}
+async function ensureClient(meta){
+  const o=settings.mcp.oauth;
+  if(o.clientId)return{id:o.clientId,secret:o.clientSecret||""};
+  const key=(meta.issuer||"")+"|"+redirectUri();const known=loadClients()[key];
+  if(known)return{id:known.client_id,secret:known.client_secret||""};
+  if(!meta.registration_endpoint)throw new Error("No client ID is set and the server offers no dynamic registration. Enter a client ID in Settings.");
+  let res;
+  try{res=await fetch(meta.registration_endpoint,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({client_name:"Bank assistant (MCP demo)",redirect_uris:[redirectUri()],grant_types:["authorization_code","refresh_token"],response_types:["code"],token_endpoint_auth_method:"none"})});}
+  catch(e){throw new Error(await explainNetworkFailure(meta.registration_endpoint,"registration endpoint")+" Or enter a client ID in Settings instead of registering automatically.");}
+  const text=await res.text();const j=safeParse(text)||{};
+  log("OAuth","Client registration returned "+res.status,j);
+  if(!res.ok||!j.client_id)throw new Error("Client registration failed: "+(j.error_description||j.error||("HTTP "+res.status)));
+  saveClient(key,{client_id:j.client_id,client_secret:j.client_secret||""});
+  return{id:j.client_id,secret:j.client_secret||""};
+}
+function waitForOAuthResult(state){
+  return new Promise((resolve,reject)=>{
+    const t0=Date.now();
+    const onMsg=e=>{if(e.data&&e.data.type==="mcpchat-oauth"&&e.data.state===state)finish(e.data);};
+    const iv=setInterval(()=>{
+      const raw=localStorage.getItem(RESULT_KEY);
+      if(raw){const r=safeParse(raw);if(r&&r.state===state){finish(r);return;}}
+      if(Date.now()-t0>300000){cleanup();reject(new Error("Sign-in timed out."));}
+    },300);
+    function cleanup(){clearInterval(iv);window.removeEventListener("message",onMsg);try{localStorage.removeItem(RESULT_KEY);localStorage.removeItem(PENDING_KEY);}catch{}oauth.cancel=null;}
+    function finish(r){cleanup();resolve(r);}
+    window.addEventListener("message",onMsg);
+    oauth.cancel=()=>{cleanup();reject(new Error("Sign-in cancelled."));};
+  });
+}
+async function oauthSignIn(){
+  if(oauth.cancel)oauth.cancel();
+  const popup=window.open("about:blank","mcp_oauth","width=520,height=740");
+  if(!popup)throw new Error("The browser blocked the sign-in window. Allow pop-ups for this page and try again.");
+  try{
+    popup.document.body.innerHTML='<p style="font:16px system-ui;padding:2rem">Contacting the authorization server…</p>';
+    const meta=await discoverOAuth();
+    const client=await ensureClient(meta);
+    const verifier=randomString(64),challenge=await s256(verifier),state=randomString(24);
+    const o=settings.mcp.oauth;
+    const u=new URL(meta.authorization_endpoint);
+    const q={response_type:"code",client_id:client.id,redirect_uri:redirectUri(),code_challenge:challenge,code_challenge_method:"S256",state,resource:meta.resource};
+    const scope=o.scope||((meta.scopes_supported||[]).join(" "));if(scope)q.scope=scope;
+    for(const[k,v]of Object.entries(q))u.searchParams.set(k,v);
+    try{localStorage.removeItem(RESULT_KEY);localStorage.setItem(PENDING_KEY,state);}catch{}
+    const waiting=waitForOAuthResult(state);
+    log("OAuth","Opening the sign-in window",{authorize_url:u.toString().replace(/code_challenge=[^&]+/,"code_challenge=…")});
+    popup.location.href=u.toString();
+    const r=await waiting;
+    try{popup.close();}catch{}
+    if(r.error)throw new Error("Sign-in failed: "+(r.error_description||r.error));
+    const tok=await tokenRequest(meta.token_endpoint,{grant_type:"authorization_code",code:r.code,redirect_uri:redirectUri(),code_verifier:verifier,resource:meta.resource},client,meta.token_endpoint_auth_methods_supported);
+    oauth.tokens={access_token:tok.access_token,refresh_token:tok.refresh_token||"",expires_at:Date.now()+(tok.expires_in||3600)*1000,token_endpoint:meta.token_endpoint,client_id:client.id,client_secret:client.secret,resource:meta.resource,methods:meta.token_endpoint_auth_methods_supported||null};
+    persistTokens();
+  }catch(e){try{popup.close();}catch{}throw e;}
+}
+async function refreshTokens(){
+  if(oauth.refreshing)return oauth.refreshing;
+  const t=oauth.tokens;if(!t||!t.refresh_token)throw new AuthRequired();
+  oauth.refreshing=(async()=>{
+    try{
+      const tok=await tokenRequest(t.token_endpoint,{grant_type:"refresh_token",refresh_token:t.refresh_token,resource:t.resource},{id:t.client_id,secret:t.client_secret},t.methods);
+      oauth.tokens={...t,access_token:tok.access_token,refresh_token:tok.refresh_token||t.refresh_token,expires_at:Date.now()+(tok.expires_in||3600)*1000};persistTokens();
+    }catch(e){oauth.tokens=null;persistTokens();throw new AuthRequired("The sign-in expired. Sign in again from Settings.");}
+    finally{oauth.refreshing=null;}
+  })();
+  return oauth.refreshing;
+}
+async function validAccessToken(){
+  const t=oauth.tokens;if(!t)return null;
+  if(t.expires_at-60000>Date.now())return t.access_token;
+  if(t.refresh_token){await refreshTokens();return oauth.tokens.access_token;}
+  oauth.tokens=null;persistTokens();return null;
+}
+async function clientCredentialsToken(){
+  if(oauth.cc&&oauth.cc.expires_at-30000>Date.now())return oauth.cc.access_token;
+  const c=settings.mcp.cc;if(!c.clientId)throw new Error("No client ID is set for client credentials.");
+  let endpoint=c.tokenUrl,methods=null;
+  if(!endpoint){const meta=await discoverOAuth();endpoint=meta.token_endpoint;methods=meta.token_endpoint_auth_methods_supported;}
+  const params={grant_type:"client_credentials"};if(c.scope)params.scope=c.scope;
+  const tok=await tokenRequest(endpoint,params,{id:c.clientId,secret:c.clientSecret},methods);
+  oauth.cc={access_token:tok.access_token,expires_at:Date.now()+(tok.expires_in||3600)*1000};
+  return oauth.cc.access_token;
+}
+
+/* ---------- LLM calls ---------- */
+function anthropicUrl(b,path){b=b.replace(/\/+$/,"");return b.endsWith("/v1")?b+path:b+"/v1"+path;}
+function openaiUrl(b){b=b.replace(/\/+$/,"");return b.endsWith("/chat/completions")?b:b+"/chat/completions";}
+function openaiModelsUrl(b){return b.replace(/\/+$/,"").replace(/\/chat\/completions$/,"")+"/models";}
+function cleanSchema(s){const c=clone(s||{type:"object",properties:{}});delete c.$schema;if(!c.type)c.type="object";return c;}
+function toolsForLLM(){
+  if(!settings.useTools||mcp.status!=="ok")return[];
+  const off=new Set(settings.mcp.disabledTools);
+  return mcp.tools.filter(t=>!off.has(t.name));
+}
+function systemText(){
+  let s=settings.systemPrompt||"";
+  if(toolsForLLM().length&&mcp.instructions)s+="\n\nInstructions from the MCP server:\n"+mcp.instructions;
+  return s.trim();
+}
+function toAnthropic(history){
+  const out=[];
+  for(const m of history){
+    if(m.role==="user")out.push({role:"user",content:m.text});
+    else if(m.role==="assistant"){
+      const c=[];if(m.text)c.push({type:"text",text:m.text});
+      for(const tc of m.toolCalls||[])c.push({type:"tool_use",id:tc.id,name:tc.name,input:tc.args||{}});
+      if(!c.length)c.push({type:"text",text:"(no response)"});
+      out.push({role:"assistant",content:c});
+    }else if(m.role==="tool"){
+      const blk={type:"tool_result",tool_use_id:m.id,content:m.content};if(m.isError)blk.is_error=true;
+      const last=out[out.length-1];
+      if(last&&last.role==="user"&&last._tr)last.content.push(blk);else out.push({role:"user",content:[blk],_tr:true});
+    }
+  }
+  return out.map(({_tr,...r})=>r);
+}
+function toOpenAI(history,system){
+  const out=[];if(system)out.push({role:"system",content:system});
+  for(const m of history){
+    if(m.role==="user")out.push({role:"user",content:m.text});
+    else if(m.role==="assistant"){
+      const a={role:"assistant",content:m.text||null};
+      if(m.toolCalls&&m.toolCalls.length)a.tool_calls=m.toolCalls.map(tc=>({id:tc.id,type:"function",function:{name:tc.name,arguments:JSON.stringify(tc.args||{})}}));
+      out.push(a);
+    }else if(m.role==="tool")out.push({role:"tool",tool_call_id:m.id,content:m.content});
+  }
+  return out;
+}
+async function llmError(res,provider){
+  const text=await res.text().catch(()=> "");const j=safeParse(text);
+  const msg=(j&&j.error&&(j.error.message||j.error))||(j&&j.message)||text.slice(0,300)||res.statusText;
+  return new Error(provider+" API error "+res.status+": "+(typeof msg==="string"?msg:JSON.stringify(msg)));
+}
+async function llmComplete(signal){
+  const tools=toolsForLLM();const provider=settings.provider;
+  const sig=mkSignal(signal,180000);const t0=performance.now();
+  try{
+    if(provider==="anthropic"){
+      const c=settings.anthropic;if(!c.apiKey)throw new Error("NOKEY");
+      const body={model:c.model,max_tokens:settings.maxTokens||4096,messages:toAnthropic(chatState.history)};
+      const sys=systemText();if(sys)body.system=sys;
+      if(tools.length)body.tools=tools.map(t=>({name:t.name,description:t.description||"",input_schema:cleanSchema(t.inputSchema)}));
+      const url=anthropicUrl(c.baseUrl,"/messages");
+      const headers={"content-type":"application/json","x-api-key":c.apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
+      let res;try{res=await fetch(url,{method:"POST",headers,body:JSON.stringify(body),signal:sig.signal});}
+      catch(e){if(isAbort(e))throw e;log("LLM","Anthropic request failed",{url,error:String(e)});throw new Error("Could not reach "+url+" ("+e.message+"). Check the base URL and that the endpoint allows browser requests (CORS).");}
+      if(!res.ok){const err=await llmError(res,"Anthropic");log("LLM","Anthropic "+res.status,{request:{...body,messages:body.messages.length+" messages"},error:err.message});throw err;}
+      const j=await res.json();
+      log("LLM","Anthropic "+c.model+" ("+Math.round(performance.now()-t0)+" ms, "+body.messages.length+" messages, "+tools.length+" tools)",{stop_reason:j.stop_reason,usage:j.usage,content:j.content});
+      let text="";const calls=[];
+      for(const b of j.content||[]){if(b.type==="text")text+=b.text;else if(b.type==="tool_use")calls.push({id:b.id,name:b.name,args:b.input||{}});}
+      return{text,toolCalls:calls};
+    }
+    const c=settings.openai;if(!c.apiKey)throw new Error("NOKEY");
+    const body={model:c.model,messages:toOpenAI(chatState.history,systemText())};
+    if(tools.length)body.tools=tools.map(t=>({type:"function",function:{name:t.name,description:t.description||"",parameters:cleanSchema(t.inputSchema)}}));
+    const url=openaiUrl(c.baseUrl);
+    let res;try{res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+c.apiKey},body:JSON.stringify(body),signal:sig.signal});}
+    catch(e){if(isAbort(e))throw e;log("LLM","OpenAI request failed",{url,error:String(e)});throw new Error("Could not reach "+url+" ("+e.message+"). Check the base URL and that the endpoint allows browser requests (CORS).");}
+    if(!res.ok){const err=await llmError(res,"OpenAI");log("LLM","OpenAI "+res.status,{error:err.message});throw err;}
+    const j=await res.json();const msg=(j.choices&&j.choices[0]&&j.choices[0].message)||{};
+    log("LLM","OpenAI "+c.model+" ("+Math.round(performance.now()-t0)+" ms, "+body.messages.length+" messages, "+tools.length+" tools)",{finish_reason:j.choices&&j.choices[0]&&j.choices[0].finish_reason,usage:j.usage,message:msg});
+    const calls=(msg.tool_calls||[]).map(tc=>({id:tc.id||("call_"+randomString(12)),name:tc.function&&tc.function.name,args:safeParse((tc.function&&tc.function.arguments)||"{}")||{}}));
+    return{text:typeof msg.content==="string"?msg.content:"",toolCalls:calls};
+  }finally{sig.done();}
+}
+
+/* ---------- chat UI ---------- */
+function scrollDown(force){
+  const m=$("scroll");const near=m.scrollHeight-m.scrollTop-m.clientHeight<160;
+  if(force||near)m.scrollTop=m.scrollHeight;
+}
+function clearWelcome(){const w=document.querySelector(".welcome");if(w)w.remove();}
+const SUGGESTIONS=[
+  {t:"What is the capital of Australia?",tag:"General question"},
+  {t:"List the accounts of customer C1001",tag:"Reads bank data"},
+  {t:"What's the balance and last 5 transactions for customer C1001?",tag:"Reads bank data"},
+  {t:"Transfer 25 dollars from checking to savings for customer C1001",tag:"Moves money, asks first",write:true}
+];
+function renderWelcome(){
+  const chat=$("chat");chat.textContent="";
+  const w=h("div",{class:"welcome"},
+    h("h1",{},"Ask about an account, or anything else."),
+    h("p",{},"Bank questions use the tools of the connected MCP server. Everything else the model answers on its own."),
+    h("div",{class:"sugg"},SUGGESTIONS.map(s=>h("button",{onclick:()=>{$("input").value=s.t;send();}},h("span",{},s.t),h("span",{class:"tag"+(s.write?" write":"")},s.tag)))),
+    h("div",{class:"notice",id:"welcomeNotice",hidden:true}));
+  chat.append(w);renderWelcomeNotice();
+}
+function renderWelcomeNotice(){
+  const n=$("welcomeNotice");if(!n)return;
+  const st=mcp.status;
+  if(st==="ok"&&settings.useTools){n.hidden=true;return;}
+  n.hidden=false;n.textContent="";
+  const open=h("button",{onclick:()=>openSettings("mcp")},"Open MCP settings");
+  if(st==="ok")n.append("The Tools switch is off, so the model will not call the MCP tools. Turn it on in the header.");
+  else if(st==="auth")n.append("The MCP server needs you to sign in. ",open);
+  else if(st==="error")n.append("The MCP server could not be reached. ",open);
+  else if(st==="busy")n.append("Connecting to the MCP server…");
+  else n.append("No MCP server is connected, so only general questions will work. ",open);
+}
+function addUserMessage(text,atts){
+  clearWelcome();
+  const m=h("div",{class:"msg user"},h("div",null,h("div",{class:"bubble"},text),atts&&atts.length?h("div",{class:"attached"},atts.map(a=>h("span",{},a.name))):null));
+  $("chat").append(m);scrollDown(true);
+}
+function newTurn(){
+  R({k:"turn"});
+  const body=h("div",{class:"turn-body"});
+  const el=h("div",{class:"msg turn"},h("div",{class:"avatar","aria-hidden":"true"},"B"),body);
+  $("chat").append(el);
+  const t={
+    el,body,thinkingEl:null,
+    think(on){
+      if(on&&!t.thinkingEl){t.thinkingEl=h("div",{class:"thinking","aria-label":"Working"},h("i"),h("i"),h("i"));body.append(t.thinkingEl);}
+      if(!on&&t.thinkingEl){t.thinkingEl.remove();t.thinkingEl=null;}
+      scrollDown();
+    },
+    text(s){R({k:"text",s});t.think(false);body.append(h("div",{class:"seg",html:md(s)}));scrollDown();},
+    notice(msg){R({k:"notice",msg});t.think(false);body.append(h("div",{class:"note",role:"status"},msg));scrollDown();},
+    error(msg,hint){R({k:"error",msg,hint});t.think(false);body.append(h("div",{class:"err-msg",role:"alert"},msg,hint?h("small",{},hint):null));scrollDown();},
+    card(tc){const ev=R({k:"tool",tc:{id:tc.id,name:tc.name,args:tc.args},st:"run"});const c=toolCard(tc,ev);t.think(false);body.append(c.el);scrollDown();return c;}
+  };
+  return t;
+}
+function briefArgs(a){
+  const s=Object.entries(a||{}).map(([k,v])=>k+": "+(typeof v==="object"?JSON.stringify(v):v)).join(", ");
+  return s.length>90?s.slice(0,90)+"…":s;
+}
+function pretty(text){const j=safeParse(text);return j!==undefined&&typeof j==="object"?JSON.stringify(j,null,2):text;}
+function toolCard(tc,ev){
+  ev=ev||{};
+  const stat=h("span",{class:"tstat"},"running");
+  const sum=h("summary",{},h("span",{class:"tname"},tc.name),h("span",{class:"targs"},briefArgs(tc.args)),stat);
+  const body=h("div",{class:"tbody"},h("div",{class:"lab"},"Arguments sent"),h("pre",{},JSON.stringify(tc.args||{},null,2)));
+  const el=h("details",{class:"tool run"},sum,body);
+  return{
+    el,
+    done(text,isErr,ms){
+      el.className="tool "+(isErr?"err":"ok");stat.textContent=(isErr?"error, ":"done, ")+ms+" ms";
+      body.append(h("div",{class:"lab"},isErr?"Error returned":"Result returned"),h("pre",{},pretty(text)));
+      ev.st=isErr?"err":"ok";ev.text=text;ev.ms=ms;scheduleSave();
+    },
+    fail(msg){el.className="tool err";stat.textContent="failed";body.append(h("div",{class:"lab"},"Error"),h("pre",{},msg));ev.st="fail";ev.text=msg;scheduleSave();},
+    denied(){el.className="tool denied";stat.textContent="declined";ev.st="denied";scheduleSave();},
+    cancelled(){el.className="tool denied";stat.textContent="cancelled";ev.st="cancelled";scheduleSave();},
+    skipped(){el.className="tool denied";stat.textContent="skipped";ev.st="skipped";scheduleSave();},
+    askApproval(signal){
+      return new Promise(res=>{
+        el.open=true;stat.textContent="waiting for you";
+        const fin=v=>{bar.remove();el.open=false;res(v);};
+        const bar=h("div",{class:"approve"},h("span",{},"This tool is not marked read-only, so it may change data. Run it?"),
+          h("button",{class:"yes",onclick:()=>fin("once")},"Run it"),
+          h("button",{class:"always",title:"Remember this choice for this tool. You can undo it in Settings, MCP server.",onclick:()=>fin("always")},"Always allow this tool"),
+          h("button",{class:"no",onclick:()=>fin(false)},"Decline"));
+        body.prepend(bar);
+        if(signal)signal.addEventListener("abort",()=>fin(false),{once:true});
+        scrollDown(true);
+      });
+    }
+  };
+}
+
+/* ---------- agent loop ---------- */
+const NO_DETAIL="The tool returned an error with no details. You may not have permission to use it, because the backend checks your role. Try a different user or ask an administrator.";
+function anyContent(v){
+  if(v==null)return false;
+  if(typeof v==="string")return v.trim()!=="";
+  if(typeof v==="object")return Object.values(v).some(anyContent);
+  return true;
+}
+function hasDetail(text){
+  const t=(text||"").trim();
+  if(!t||t==="(empty result)")return false;
+  const j=safeParse(t);
+  return j===undefined?true:anyContent(j);
+}
+function toolResultText(r){
+  const parts=[];
+  for(const c of r.content||[]){
+    if(c.type==="text")parts.push(c.text);
+    else if(c.type==="resource")parts.push(c.resource&&c.resource.text!=null?c.resource.text:"[resource "+(c.resource&&c.resource.uri)+"]");
+    else if(c.type==="image"||c.type==="audio")parts.push("["+c.type+" omitted]");
+    else parts.push(JSON.stringify(c));
+  }
+  let t=parts.join("\n");
+  if(!t&&r.structuredContent)t=JSON.stringify(r.structuredContent);
+  if(!t)t="(empty result)";
+  if(t.length>60000)t=t.slice(0,60000)+"\n…[truncated]";
+  return t;
+}
+const MAX_FAILURES=3;
+const PERMISSION_WORDS=/forbidden|unauthori[sz]ed|not allowed|permission|access denied|\b40[13]\b/i;
+const USER_NOTICE="Tool calls are failing. You may not have permission to use this data or tool, because the backend checks your role. The service may also have a problem. If it keeps happening, check with an administrator.";
+function failureNote(n){
+  return"[App note: "+n+" tool call"+(n===1?" has":"s have")+" failed in this turn. Stop retrying and do not guess other IDs. Tell the user they may not have permission to use this data or tool (the backend checks their role), or that the service has a problem, and suggest asking an administrator.]";
+}
+function registerFailure(turn,text){
+  chatState.failures++;
+  const alarming=chatState.failures>=2||PERMISSION_WORDS.test(text);
+  if(alarming&&!chatState.noticed){chatState.noticed=true;turn.notice(USER_NOTICE);}
+  return alarming?failureNote(chatState.failures)+"\n":"";
+}
+async function executeTool(tc,turn,signal){
+  const tool=mcp.tools.find(t=>t.name===tc.name);
+  const card=turn.card(tc);
+  if(chatState.failures>=MAX_FAILURES){card.skipped();return{text:failureNote(chatState.failures)+"\nThis call was not run.",isError:true};}
+  if(!tool){card.fail("The model asked for a tool that this server does not offer.");return{text:"Unknown tool: "+tc.name,isError:true};}
+  const readOnly=!!(tool.annotations&&tool.annotations.readOnlyHint===true);
+  if(settings.approveWrites&&!readOnly&&!settings.mcp.alwaysAllow.includes(tc.name)){
+    const ok=await card.askApproval(signal);
+    if(!ok){if(signal.aborted){card.cancelled();return{text:"Cancelled by the user.",isError:true};}card.denied();return{text:"The user declined to run this tool. Do not retry it; ask the user how to proceed.",isError:true};}
+    if(ok==="always"){settings.mcp.alwaysAllow=[...new Set([...settings.mcp.alwaysAllow,tc.name])];saveSettings();renderToolList();}
+  }
+  const t0=performance.now();
+  try{
+    const r=await mcpRpc("tools/call",{name:tc.name,arguments:tc.args||{}},signal);
+    let text=toolResultText(r);const isErr=!!r.isError;
+    if(isErr&&!hasDetail(text))text=NO_DETAIL;
+    card.done(text,isErr,Math.round(performance.now()-t0));
+    return{text:(isErr?registerFailure(turn,text):"")+text,isError:isErr};
+  }catch(e){
+    if(isAbort(e)){card.cancelled();return{text:"Cancelled by the user.",isError:true};}
+    card.fail(e.message);
+    if(e instanceof AuthRequired){setMcpStatus("auth",e.message);return{text:"Tool call failed: "+e.message,isError:true};}
+    return{text:registerFailure(turn,e.message)+"Tool call failed: "+e.message,isError:true};
+  }
+}
+function ensureToolResultsFor(history){
+  for(let i=history.length-1;i>=0;i--){
+    const m=history[i];
+    if(m.role==="assistant"){
+      for(const tc of m.toolCalls||[]){
+        if(!history.some(x=>x.role==="tool"&&x.id===tc.id))history.push({role:"tool",id:tc.id,name:tc.name,content:"Cancelled before it ran.",isError:true});
+      }
+      break;
+    }
+  }
+}
+function ensureToolResults(){ensureToolResultsFor(chatState.history);}
+async function runTurn(text,atts){
+  const full=(atts&&atts.length?atts.map(a=>'<resource uri="'+a.uri+'" name="'+a.name+'">\n'+a.text+"\n</resource>").join("\n")+"\n\n":"")+text;
+  const conv=chatState.conv;
+  if(!conv.title)conv.title=text.replace(/\s+/g," ").trim().slice(0,48);
+  addUserMessage(text,atts);
+  R({k:"user",text,atts:(atts||[]).map(a=>a.name)});
+  chatState.history.push({role:"user",text:full});
+  chatState.busy=true;chatState.abort=new AbortController();chatState.failures=0;chatState.noticed=false;updateSend();
+  const turn=newTurn();
+  try{
+    for(let round=0;round<(settings.maxRounds||8);round++){
+      turn.think(true);
+      const r=await llmComplete(chatState.abort.signal);
+      turn.think(false);
+      if(!r.text&&!r.toolCalls.length){turn.text("*The model returned an empty response.*");break;}
+      chatState.history.push({role:"assistant",text:r.text,toolCalls:r.toolCalls});
+      if(r.text)turn.text(r.text);
+      if(!r.toolCalls.length)break;
+      for(const tc of r.toolCalls){
+        const res=await executeTool(tc,turn,chatState.abort.signal);
+        chatState.history.push({role:"tool",id:tc.id,name:tc.name,content:res.text,isError:res.isError});
+      }
+      if(chatState.abort.signal.aborted)break;
+      if(round===(settings.maxRounds||8)-1)turn.error("Stopped after "+(round+1)+" tool rounds.","Raise the limit under Settings, Behavior.");
+    }
+  }catch(e){
+    turn.think(false);
+    if(isAbort(e)){turn.text("*Stopped.*");}
+    else if(e.message==="NOKEY"){turn.error("Add your "+(settings.provider==="anthropic"?"Anthropic":"OpenAI")+" API key to continue.","Open Settings, Model.");openSettings("model");}
+    else turn.error(e.message);
+  }finally{
+    ensureToolResults();
+    chatState.busy=false;chatState.abort=null;updateSend();$("input").focus();
+    conv.updated=Date.now();saveNow();renderSidebar();
+  }
+}
+async function send(){
+  if(chatState.busy)return;
+  const input=$("input");const text=input.value.trim();if(!text)return;
+  if(!settings[settings.provider].apiKey){openSettings("model");$("modelStatus").hidden=false;$("modelStatus").className="status error";$("modelStatus").textContent="Add your API key, then send the message again.";return;}
+  const atts=chatState.attachments.slice();
+  input.value="";autosize();chatState.attachments=[];renderAttachments();closePopover();
+  await runTurn(text,atts);
+}
+function updateSend(){
+  const b=$("btnSend");
+  b.innerHTML=chatState.busy?'<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  b.title=chatState.busy?"Stop":"Send";b.setAttribute("aria-label",b.title);
+}
+function autosize(){const t=$("input");t.style.height="auto";t.style.height=Math.min(t.scrollHeight,200)+"px";}
+/* ---------- conversations ---------- */
+const CONV_PREFIX="mcpchat.convs.v1.";
+const convs={bucket:"signed-out",items:[],activeId:null,confirmId:null};
+const ui={sidebarOpen:true};
+let saveTimer=null;
+function jwtClaims(tok){
+  try{
+    const p=String(tok||"").split(".")[1];if(!p)return{};
+    const bin=atob(p.replace(/-/g,"+").replace(/_/g,"/"));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0))));
+  }catch{return{};}
+}
+function currentBucket(){
+  if(settings.mcp.auth==="oauth_code"){
+    const t=oauth.tokens;if(!t)return"signed-out";
+    const c=jwtClaims(t.access_token);
+    return"u-"+encodeURIComponent(String(c.sub||c.preferred_username||c.email||"user"));
+  }
+  return"local";
+}
+function userLabel(){const t=oauth.tokens;if(!t)return"";const c=jwtClaims(t.access_token);return String(c.preferred_username||c.email||c.name||c.sub||"signed in");}
+function canPersist(){return settings.saveChats&&convs.bucket!=="signed-out";}
+function newConv(){return{id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:"",created:Date.now(),updated:Date.now(),history:[],events:[]};}
+function activeConv(){return convs.items.find(c=>c.id===convs.activeId);}
+function mostRecent(){return convs.items.slice().sort((a,b)=>b.updated-a.updated)[0];}
+function R(ev){
+  if(!chatState.replaying&&chatState.conv){chatState.conv.events.push(ev);chatState.conv.updated=Date.now();scheduleSave();}
+  return ev;
+}
+function loadBucket(b){
+  convs.bucket=b;convs.items=[];convs.activeId=null;convs.confirmId=null;
+  if(b!=="signed-out"&&settings.saveChats){
+    try{const raw=localStorage.getItem(CONV_PREFIX+b);if(raw){const d=JSON.parse(raw);convs.items=(d.items||[]).filter(c=>c&&c.id&&Array.isArray(c.history)&&Array.isArray(c.events));convs.activeId=d.activeId||null;}}catch{}
+  }
+  for(const c of convs.items){for(const e of c.events)if(e.k==="tool"&&e.st==="run")e.st="cancelled";ensureToolResultsFor(c.history);}
+}
+function scheduleSave(){if(saveTimer)return;saveTimer=setTimeout(()=>{saveTimer=null;saveNow();},250);}
+function slim(c){
+  const cap=t=>t&&t.length>20000?t.slice(0,20000)+"\n…[shortened when saved]":t;
+  return{...c,history:c.history.map(m=>m.role==="tool"?{...m,content:cap(m.content)}:m),events:c.events.map(e=>e.k==="tool"&&e.text?{...e,text:cap(e.text)}:e)};
+}
+function saveNow(){
+  if(!canPersist())return;
+  const key=CONV_PREFIX+convs.bucket;
+  let items=convs.items.filter(c=>c.events.length);
+  if(!items.length){try{localStorage.removeItem(key);}catch{}return;}
+  for(let i=0;i<40;i++){
+    try{localStorage.setItem(key,JSON.stringify({activeId:convs.activeId,items:items.map(slim)}));return;}
+    catch(e){
+      const victim=items.filter(c=>c.id!==convs.activeId).sort((a,b)=>a.updated-b.updated)[0];
+      if(!victim){log("APP","Could not save the conversations",String(e));return;}
+      items=items.filter(c=>c!==victim);convs.items=convs.items.filter(c=>c!==victim);renderSidebar();
+    }
+  }
+}
+function removeBucket(b){
+  try{localStorage.removeItem(CONV_PREFIX+b);}catch{}
+  if(convs.bucket===b){convs.items=[];convs.activeId=null;}
+}
+function removeAllBuckets(){
+  try{Object.keys(localStorage).filter(k=>k.startsWith(CONV_PREFIX)).forEach(k=>localStorage.removeItem(k));}catch{}
+}
+function restoreCard(c,e){
+  if(e.st==="ok")c.done(e.text,false,e.ms);else if(e.st==="err")c.done(e.text,true,e.ms);else if(e.st==="fail")c.fail(e.text);
+  else if(e.st==="denied")c.denied();else if(e.st==="skipped")c.skipped();else c.cancelled();
+}
+function renderConversation(conv){
+  chatState.replaying=true;
+  try{
+    if(!conv.events.length){renderWelcome();}
+    else{
+      $("chat").textContent="";let turn=null;
+      for(const e of conv.events){
+        if(e.k==="user"){addUserMessage(e.text,(e.atts||[]).map(n=>({name:n})));turn=null;}
+        else if(e.k==="turn")turn=newTurn();
+        else{
+          const t=turn||(turn=newTurn());
+          if(e.k==="text")t.text(e.s);else if(e.k==="notice")t.notice(e.msg);else if(e.k==="error")t.error(e.msg,e.hint);
+          else if(e.k==="tool")restoreCard(t.card(e.tc),e);
+        }
+      }
+    }
+  }finally{chatState.replaying=false;}
+  scrollDown(true);
+}
+function activate(conv){
+  convs.activeId=conv.id;chatState.conv=conv;chatState.history=conv.history;
+  chatState.attachments=[];renderAttachments();
+  renderConversation(conv);renderSidebar();scheduleSave();
+}
+async function abortRunning(){
+  if(!chatState.busy)return;
+  if(chatState.abort)chatState.abort.abort();
+  for(let i=0;i<60&&chatState.busy;i++)await sleep(50);
+}
+const isNarrow=()=>window.matchMedia("(max-width:900px)").matches;
+function setSidebar(open){
+  ui.sidebarOpen=open;$("sidebar").hidden=!open;$("sbBackdrop").hidden=!(open&&isNarrow());
+  if(!isNarrow()&&settings.sidebarOpen!==open){settings.sidebarOpen=open;saveSettings();}
+}
+async function newChat(){
+  await abortRunning();
+  const cur=activeConv();
+  if(cur&&!cur.events.length){renderConversation(cur);}
+  else{const c=newConv();convs.items.unshift(c);activate(c);}
+  if(isNarrow())setSidebar(false);
+  $("input").focus();
+}
+async function switchConv(id){
+  if(id===convs.activeId){if(isNarrow())setSidebar(false);return;}
+  await abortRunning();
+  const c=convs.items.find(x=>x.id===id);if(!c)return;
+  activate(c);if(isNarrow())setSidebar(false);$("input").focus();
+}
+async function deleteConv(id){
+  const wasActive=id===convs.activeId;
+  if(wasActive)await abortRunning();
+  convs.items=convs.items.filter(c=>c.id!==id);
+  if(wasActive){
+    const next=mostRecent();
+    if(next)activate(next);else{const c=newConv();convs.items.unshift(c);activate(c);}
+  }else renderSidebar();
+  saveNow();
+}
+async function deleteAllConversations(){
+  await abortRunning();removeAllBuckets();convs.items=[];
+  const c=newConv();convs.items.unshift(c);activate(c);
+}
+async function switchBucket(b,opts){
+  const fresh=!!(opts&&opts.fresh);
+  await abortRunning();
+  saveNow();
+  if(b!==convs.bucket)loadBucket(b);
+  let target=fresh?null:(activeConv()||mostRecent());
+  if(fresh){const cur=activeConv();if(cur&&!cur.events.length)target=cur;}
+  if(!target){target=newConv();convs.items.unshift(target);}
+  activate(target);
+}
+function fmtTime(t){
+  const d=new Date(t),now=new Date();
+  return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString([],{month:"short",day:"numeric"})+", "+d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+}
+const TRASH='<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>';
+function renderSidebar(){
+  const list=$("sbList");if(!list)return;
+  list.textContent="";
+  for(const c of convs.items.slice().sort((a,b)=>b.updated-a.updated)){
+    const title=c.title||"New chat";
+    const row=h("div",{class:"conv"+(c.id===convs.activeId?" active":"")+(convs.confirmId===c.id?" confirm":""),role:"listitem","data-id":c.id});
+    if(convs.confirmId===c.id){
+      row.append(h("span",{class:"ct"},"Delete this chat?"),
+        h("button",{class:"mini",onclick:()=>{convs.confirmId=null;deleteConv(c.id);}},"Delete"),
+        h("button",{class:"mini",onclick:()=>{convs.confirmId=null;renderSidebar();}},"Keep"));
+    }else{
+      row.append(h("button",{class:"ct",onclick:()=>switchConv(c.id)},h("b",{},title),h("span",{},fmtTime(c.updated))),
+        h("button",{class:"del",title:"Delete chat","aria-label":"Delete chat "+title,html:TRASH,onclick:e=>{e.stopPropagation();convs.confirmId=c.id;renderSidebar();}}));
+    }
+    list.append(row);
+  }
+  const foot=$("sbFoot");foot.textContent="";
+  if(settings.mcp.auth==="oauth_code"&&settings.mcp.url){
+    foot.hidden=false;
+    if(oauth.tokens)foot.append(h("span",{class:"who"},"Signed in as ",h("b",{},userLabel())),h("button",{class:"mini",id:"sbSignOut",onclick:()=>signOut()},"Sign out"));
+    else foot.append(h("span",{class:"who"},"Not signed in"),h("button",{class:"mini",id:"sbSignIn",onclick:()=>connectFlow()},"Sign in"));
+  }else foot.hidden=true;
+}
+async function connectFlow(){
+  if(settings.mcp.auth==="oauth_code"&&!(oauth.tokens&&(oauth.tokens.refresh_token||oauth.tokens.expires_at>Date.now()))){
+    try{setMcpStatus("busy","Waiting for sign-in");await oauthSignIn();await switchBucket(currentBucket(),{fresh:true});}
+    catch(e){setMcpStatus("auth",e.message);return;}
+  }else if(currentBucket()!==convs.bucket)await switchBucket(currentBucket());
+  await connectMcp();
+}
+async function signOut(){
+  const who=convs.bucket,user=settings.mcp.auth==="oauth_code";
+  await disconnectMcp();
+  oauth.tokens=null;oauth.cc=null;persistTokens();
+  if(user){
+    if(settings.wipeOnSignOut&&who!=="signed-out"&&who!=="local")removeBucket(who);
+    await switchBucket(currentBucket(),{fresh:true});
+  }
+  setMcpStatus("off");
+  const line=$("mcpStatusLine");if(line)line.textContent=user?"Signed out. Choose Save and connect to sign in again.":"Token forgotten. Choose Save and connect to get a new one.";
+  renderSidebar();
+}
+
+/* ---------- prompts and resources ---------- */
+function closePopover(){const p=$("popover");p.hidden=true;p.textContent="";}
+function openPopover(kind){
+  const p=$("popover");const same=!p.hidden&&p.dataset.kind===kind;closePopover();if(same)return;
+  p.dataset.kind=kind;p.hidden=false;
+  const items=kind==="prompts"?mcp.prompts:mcp.resources;
+  if(!items.length)p.append(h("div",{class:"empty"},"The server offers no "+kind+"."));
+  for(const it of items){
+    p.append(h("button",{onclick:()=>{closePopover();kind==="prompts"?usePrompt(it):attachResource(it);}},
+      h("b",{},it.title||it.name),h("span",{},it.description||it.uri||"")));
+  }
+}
+function usePrompt(p){
+  const args=p.arguments||[];
+  if(!args.length){fetchPrompt(p,{});return;}
+  const dlg=$("argsDialog"),body=$("argsBody");$("argsTitle").textContent=p.title||p.name;body.textContent="";
+  args.forEach((a,i)=>body.append(h("div",{class:"field"},h("label",{for:"arg_"+i},a.name+(a.required?" (required)":"")),
+    h("input",{type:"text",id:"arg_"+i,name:a.name,required:!!a.required,autocomplete:"off"}),a.description?h("div",{class:"hint"},a.description):null)));
+  dlg.dataset.prompt=p.name;dlg.showModal();
+  const f=body.querySelector("input");if(f)f.focus();
+}
+async function fetchPrompt(p,values){
+  try{
+    const r=await mcpRpc("prompts/get",{name:p.name,arguments:values});
+    const txt=(r.messages||[]).map(m=>typeof m.content==="string"?m.content:(m.content&&m.content.text!=null?m.content.text:JSON.stringify(m.content))).join("\n\n");
+    const input=$("input");input.value=txt;autosize();input.focus();
+  }catch(e){clearWelcome();const t=newTurn();t.error("Could not load the prompt: "+e.message);}
+}
+async function attachResource(r){
+  try{
+    const res=await mcpRpc("resources/read",{uri:r.uri});
+    const text=(res.contents||[]).map(c=>c.text!=null?c.text:"[binary content omitted]").join("\n");
+    if(!chatState.attachments.some(a=>a.uri===r.uri))chatState.attachments.push({uri:r.uri,name:r.name||r.uri,text});
+    renderAttachments();
+  }catch(e){clearWelcome();const t=newTurn();t.error("Could not read the resource: "+e.message);}
+}
+function renderAttachments(){
+  const el=$("attachments");el.textContent="";el.hidden=!chatState.attachments.length;
+  chatState.attachments.forEach((a,i)=>el.append(h("span",{class:"chip"},a.name,h("button",{"aria-label":"Remove "+a.name,onclick:()=>{chatState.attachments.splice(i,1);renderAttachments();}},"×"))));
+}
+
+/* ---------- settings dialog ---------- */
+function writeForm(){
+  $$("#settings [data-path]").forEach(el=>{const v=getPath(settings,el.dataset.path);if(el.type==="checkbox")el.checked=!!v;else el.value=v==null?"":v;});
+  refreshVisibility();
+  $("redirectUri").value=redirectUri();$("fileWarn").hidden=location.protocol!=="file:";
+}
+function readForm(){
+  $$("#settings [data-path]").forEach(el=>{
+    let v;if(el.type==="checkbox")v=el.checked;else if(el.type==="number")v=Number(el.value)||0;else v=el.hasAttribute("data-notrim")?el.value:el.value.trim();
+    setPath(settings,el.dataset.path,v);
+  });
+  $("useToolsToggle").checked=settings.useTools;
+}
+function refreshVisibility(){
+  const prov=$("f_provider").value,auth=$("f_mcp_auth").value;
+  $$("[data-when-provider]").forEach(e=>e.hidden=!e.dataset.whenProvider.split(" ").includes(prov));
+  $$("[data-when-auth]").forEach(e=>e.hidden=!e.dataset.whenAuth.split(" ").includes(auth));
+}
+function openSettings(tab){
+  writeForm();selectTab(tab||"model");setMcpStatus(mcp.status,mcp.statusText);updateOauthLine();
+  if(!$("settings").open)$("settings").showModal();
+}
+function selectTab(t){
+  $$(".tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===t)));
+  $$(".panel").forEach(p=>p.classList.toggle("on",p.dataset.panel===t));
+}
+function updateOauthLine(){/* token state is shown in the status line after connect */}
+function renderToolList(){
+  const wrap=$("toolListWrap"),list=$("toolList");if(!wrap)return;
+  wrap.hidden=!mcp.tools.length;list.textContent="";
+  const off=new Set(settings.mcp.disabledTools);
+  for(const t of mcp.tools){
+    const cb=h("input",{type:"checkbox",checked:!off.has(t.name),onchange:e=>{
+      const s=new Set(settings.mcp.disabledTools);if(e.target.checked)s.delete(t.name);else s.add(t.name);
+      settings.mcp.disabledTools=[...s];saveSettings();}});
+    const hint=t.annotations&&t.annotations.readOnlyHint;
+    const ro=hint===true;
+    const kind=ro?"Read-only. ":hint===false?"Changes data. ":"Not marked read-only. ";
+    const ask=ro?null:h("label",{class:"ask"},h("input",{type:"checkbox",checked:!settings.mcp.alwaysAllow.includes(t.name),onchange:e=>{
+      const s=new Set(settings.mcp.alwaysAllow);if(e.target.checked)s.delete(t.name);else s.add(t.name);
+      settings.mcp.alwaysAllow=[...s];saveSettings();}}),"Ask before running");
+    list.append(h("div",{class:"toolrow"},h("label",{},cb,h("span",{},h("code",{},t.name)," ",h("small",{},kind+((t.description||"").split(/\.\s/)[0]||"")))),ask));
+  }
+}
+async function loadModels(){
+  const st=$("modelStatus");st.hidden=false;st.className="status";st.textContent="Loading…";
+  try{
+    let res;
+    if(settings.provider==="anthropic"){const c=settings.anthropic;res=await fetch(anthropicUrl(c.baseUrl,"/models")+"?limit=100",{headers:{"x-api-key":c.apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"}});}
+    else{const c=settings.openai;res=await fetch(openaiModelsUrl(c.baseUrl),{headers:{Authorization:"Bearer "+c.apiKey}});}
+    if(!res.ok)throw await llmError(res,settings.provider==="anthropic"?"Anthropic":"OpenAI");
+    const j=await res.json();const ids=(j.data||[]).map(m=>m.id).filter(Boolean).sort();
+    const dl=$("modelList");dl.textContent="";ids.forEach(id=>dl.append(h("option",{value:id})));
+    st.className="status ok";st.textContent=ids.length+" models loaded. Click the Model field to pick one.";
+  }catch(e){st.className="status error";st.textContent=e.message.startsWith("Anthropic")||e.message.startsWith("OpenAI")?e.message:"Could not load models: "+e.message;}
+}
+function updateBadge(){
+  const c=settings[settings.provider];$("modelBadge").textContent=(settings.provider==="anthropic"?"Anthropic":"OpenAI")+" "+c.model;
+}
+
+/* ---------- init ---------- */
+function init(){
+  loadSettings();
+  $("useToolsToggle").checked=settings.useTools;updateBadge();updateSend();
+  loadBucket(currentBucket());
+  {const first=activeConv()||mostRecent();if(first)activate(first);else{const c=newConv();convs.items.unshift(c);activate(c);}}
+  setSidebar(isNarrow()?false:settings.sidebarOpen);
+  setMcpStatus("off");
+  $("useToolsToggle").addEventListener("change",e=>{settings.useTools=e.target.checked;saveSettings();renderWelcomeNotice();});
+  $("btnSend").addEventListener("click",()=>{if(chatState.busy){chatState.abort&&chatState.abort.abort();}else send();});
+  $("input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!chatState.busy)send();}});
+  $("input").addEventListener("input",autosize);
+  $("btnNew").addEventListener("click",newChat);
+  $("sbNew").addEventListener("click",newChat);
+  $("btnChats").addEventListener("click",()=>setSidebar($("sidebar").hidden));
+  $("sbBackdrop").addEventListener("click",()=>setSidebar(false));
+  window.addEventListener("pagehide",saveNow);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveNow();});
+  $("btnSettings").addEventListener("click",()=>openSettings("model"));
+  $("mcpChip").addEventListener("click",()=>openSettings("mcp"));
+  $("btnPrompts").addEventListener("click",e=>{e.stopPropagation();openPopover("prompts");});
+  $("btnResources").addEventListener("click",e=>{e.stopPropagation();openPopover("resources");});
+  document.addEventListener("click",e=>{if(!$("popover").contains(e.target))closePopover();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")closePopover();});
+  $$(".tabs button").forEach(b=>b.addEventListener("click",()=>selectTab(b.dataset.tab)));
+  $("f_provider").addEventListener("change",refreshVisibility);$("f_mcp_auth").addEventListener("change",refreshVisibility);
+  $("btnCancel").addEventListener("click",()=>$("settings").close());
+  $("btnSave").addEventListener("click",async()=>{
+    const was=settings.saveChats;readForm();saveSettings();updateBadge();renderWelcomeNotice();$("settings").close();
+    if(was&&!settings.saveChats)removeAllBuckets();else if(!was&&settings.saveChats)saveNow();
+    if(currentBucket()!==convs.bucket)await switchBucket(currentBucket());
+    renderSidebar();
+  });
+  $("btnLoadModels").addEventListener("click",async()=>{readForm();saveSettings();updateBadge();await loadModels();});
+  $("btnCopyRedirect").addEventListener("click",()=>{navigator.clipboard&&navigator.clipboard.writeText($("redirectUri").value).catch(()=>{});$("redirectUri").select();});
+  $("btnConnect").addEventListener("click",()=>{readForm();saveSettings();updateBadge();return connectFlow();});
+  $("btnDisconnect").addEventListener("click",()=>disconnectMcp());
+  $("btnSignOut").addEventListener("click",()=>signOut());
+  $("btnDeleteChats").addEventListener("click",()=>{if(confirm("Delete every saved conversation of every user in this browser?"))deleteAllConversations();});
+  $("btnClearAll").addEventListener("click",()=>{
+    if(!confirm("Remove every saved setting, key and token from this browser?"))return;
+    [STORE_KEY,TOKEN_KEY,CLIENT_KEY].forEach(k=>localStorage.removeItem(k));
+    settings=clone(DEFAULTS);oauth.tokens=null;oauth.cc=null;writeForm();updateBadge();disconnectMcp();deleteAllConversations();
+  });
+  $("settings").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"&&e.target.type!=="checkbox")e.preventDefault();});
+  $("argsCancel").addEventListener("click",()=>$("argsDialog").close());
+  $("argsForm").addEventListener("submit",e=>{
+    e.preventDefault();const p=mcp.prompts.find(x=>x.name===$("argsDialog").dataset.prompt);const v={};
+    $$("#argsBody input").forEach(i=>{if(i.value.trim()!=="")v[i.name]=i.value.trim();});
+    $("argsDialog").close();if(p)fetchPrompt(p,v);
+  });
+  $("btnLog").addEventListener("click",()=>{renderLog();$("logDialog").showModal();});
+  $("logClose").addEventListener("click",()=>$("logDialog").close());
+  $("logClear").addEventListener("click",()=>{logs.length=0;renderLog();});
+  $("logCopy").addEventListener("click",()=>{
+    const t=logs.map(l=>l.t.toISOString()+" ["+l.kind+"] "+l.summary+(l.detail?"\n"+l.detail:"")).join("\n\n");
+    navigator.clipboard&&navigator.clipboard.writeText(t).catch(()=>{});
+  });
+  // Connect on load when no interactive step is needed.
+  if(settings.mcp.url){
+    const a=settings.mcp.auth;
+    if(a==="oauth_code"&&!oauth.tokens)setMcpStatus("auth","Sign in from Settings, MCP server.");
+    else connectMcp();
+  }
+  $("input").focus();
+}
+if(!IS_CALLBACK)init();
+</script>
+</body>
+</html>

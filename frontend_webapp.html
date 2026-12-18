@@ -1,0 +1,1494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>frontend_webapp: Demo Bank canonical API</title>
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src *; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232540D9'/%3E%3Cpath d='M9 22V10h6.5a4 4 0 0 1 0 8H13' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #F1F3F9;
+  --panel: #FFFFFF;
+  --ink: #101828;
+  --soft: #596579;
+  --line: #DCE1EC;
+  --line-strong: #B5BED0;
+  --accent: #2540D9;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(37, 64, 217, 0.08);
+  --rail: #0E1430;
+  --rail-ink: #E9EDFB;
+  --rail-soft: #99A4C9;
+  --rail-hover: rgba(255, 255, 255, 0.07);
+  --rail-active: rgba(255, 255, 255, 0.13);
+  --pos: #0C7A52;
+  --neg: #B42318;
+  --ok-bg: #E3F5EC;
+  --ok-line: #8FD0B1;
+  --warn-bg: #FFF3D1;
+  --warn-line: #E2B94B;
+  --err-bg: #FDECEA;
+  --err-line: #F0A9A2;
+  --wire-bg: #0A0F26;
+  --wire-ink: #DCE3FF;
+  --wire-soft: #8791BF;
+  --wire-line: #1F2850;
+  --wire-raise: #121A3D;
+  --j-key: #9FB5FF;
+  --j-str: #8EE3BE;
+  --j-num: #FFD27A;
+  --j-lit: #FF9DB1;
+  --sans: "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --wire-w: 440px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0A0E1F;
+    --panel: #121833;
+    --ink: #E8ECFA;
+    --soft: #9AA5C7;
+    --line: #232B52;
+    --line-strong: #3A4577;
+    --accent: #86A0FF;
+    --accent-ink: #091033;
+    --accent-soft: rgba(134, 160, 255, 0.12);
+    --rail: #070A1A;
+    --pos: #4FD6A0;
+    --neg: #FF8E84;
+    --ok-bg: #0F2A21;
+    --ok-line: #1F6B50;
+    --warn-bg: #33290C;
+    --warn-line: #8A6D1C;
+    --err-bg: #331513;
+    --err-line: #8A3A33;
+    --wire-bg: #060919;
+    --wire-raise: #0E1432;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 0;
+  overflow: hidden;
+}
+body.wire-open { grid-template-columns: 220px minmax(0, 1fr) var(--wire-w); }
+[hidden] { display: none !important; }
+h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -0.012em; }
+h1 { font-size: 24px; line-height: 1.2; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; }
+p { margin: 0; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.soft { color: var(--soft); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.num { text-align: right; white-space: nowrap; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--accent-ink); padding: 6px 10px; border-radius: 6px; z-index: 50; }
+.skip:focus { left: 8px; }
+
+/* ---------- rail ---------- */
+.rail { background: var(--rail); color: var(--rail-ink); display: flex; flex-direction: column; padding: 18px 12px; gap: 22px; min-height: 0; overflow-y: auto; }
+.brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
+.brand svg { flex: none; }
+.brand strong { display: block; font-size: 15px; letter-spacing: -0.01em; }
+.brand span { display: block; font-size: 12px; color: var(--rail-soft); }
+.rail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rail a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--rail-ink); font-weight: 500; }
+.rail a:hover { background: var(--rail-hover); text-decoration: none; }
+.rail a[aria-current="page"] { background: var(--rail-active); }
+.rail a svg { flex: none; opacity: 0.85; }
+.rail-foot { margin-top: auto; padding: 0 10px; font-size: 12px; color: var(--rail-soft); }
+
+/* ---------- main ---------- */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 28px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.conn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; max-width: 100%; }
+.conn:hover { border-color: var(--line-strong); }
+.conn .host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none; }
+.dot.ok { background: var(--pos); }
+.dot.down { background: var(--neg); }
+#view { flex: 1; overflow-y: auto; padding: 28px; outline: none; }
+.page { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.page-head .sub { color: var(--soft); margin-top: 4px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.panel .body { padding: 18px; }
+.empty { padding: 36px 18px; text-align: center; color: var(--soft); }
+.empty h2 { color: var(--ink); margin-bottom: 6px; }
+
+/* ---------- controls ---------- */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--panel); cursor: pointer; font-weight: 550; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--accent); padding: 6px 8px; }
+.btn.quiet:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; }
+.btn.danger { background: var(--neg); color: #fff; border-color: var(--neg); }
+.btn.small { padding: 4px 9px; font-size: 13px; }
+label { display: block; font-weight: 550; margin-bottom: 4px; }
+.field { display: flex; flex-direction: column; gap: 2px; }
+.field .hint { color: var(--soft); font-size: 12.5px; }
+.field .err { color: var(--neg); font-size: 12.5px; }
+input[type=text], input[type=password], input[type=number], input[type=date], input[type=url], select {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); min-height: 36px;
+}
+input:focus, select:focus { border-color: var(--accent); }
+input[aria-invalid=true] { border-color: var(--neg); }
+.inline { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.inline .grow { flex: 1 1 200px; min-width: 0; }
+.row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 0; }
+.check input { margin-top: 4px; }
+
+/* ---------- tables ---------- */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 18px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.nw { white-space: nowrap; }
+th { font-weight: 550; color: var(--soft); font-size: 13px; white-space: nowrap; background: transparent; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--accent-soft); }
+td.num, th.num { text-align: right; }
+.cellsub { color: var(--soft); font-size: 12.5px; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--line); color: var(--soft); }
+.pager .ctl { display: flex; gap: 8px; align-items: center; }
+.pager select { width: auto; min-height: 30px; padding: 3px 8px; }
+
+/* ---------- chips and banners ---------- */
+.chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--soft); white-space: nowrap; }
+.chip.active { color: var(--pos); border-color: var(--ok-line); background: var(--ok-bg); }
+.chip.frozen { color: #8A6100; border-color: var(--warn-line); background: var(--warn-bg); }
+.chip.closed { color: var(--soft); }
+.chip.code { font-family: var(--mono); font-weight: 500; }
+.banner { border: 1px solid; border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.banner.err { background: var(--err-bg); border-color: var(--err-line); }
+.banner.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.banner.ok { background: var(--ok-bg); border-color: var(--ok-line); }
+.banner .t { font-weight: 650; }
+.banner ul { margin: 0; padding-left: 18px; }
+.banner .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--soft); }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+
+/* ---------- figures and detail lists ---------- */
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.figure { padding: 18px; border-right: 1px solid var(--line); }
+.figure:last-child { border-right: 0; }
+.figure .k { color: var(--soft); }
+.figure .v { font-size: 30px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.2; margin-top: 2px; }
+.figure .n { color: var(--soft); font-size: 12.5px; margin-top: 2px; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 22px; margin: 0; }
+dl.kv dt { color: var(--soft); }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.steps { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 13px; }
+.steps b { color: var(--ink); }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading { padding: 28px 18px; color: var(--soft); display: flex; gap: 10px; align-items: center; }
+
+/* ---------- wire (api calls) ---------- */
+.wire { background: var(--wire-bg); color: var(--wire-ink); display: none; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--wire-line); }
+body.wire-open .wire { display: flex; }
+.wire header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--wire-line); }
+.wire header h2 { font-size: 14px; }
+.wire .btn { background: transparent; border-color: var(--wire-line); color: var(--wire-ink); }
+.wire .btn:hover:not(:disabled) { border-color: var(--j-key); }
+.wire .btn.quiet { color: var(--j-key); border-color: transparent; }
+.calls { list-style: none; margin: 0; padding: 0; max-height: 34%; overflow-y: auto; border-bottom: 1px solid var(--wire-line); flex: none; }
+.calls li button { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; width: 100%; padding: 7px 14px; background: transparent; border: 0; border-left: 3px solid transparent; text-align: left; cursor: pointer; color: var(--wire-ink); }
+.calls li button:hover { background: var(--wire-raise); }
+.calls li button[aria-current="true"] { background: var(--wire-raise); border-left-color: var(--j-key); }
+.calls .m { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--j-key); }
+.calls .m.post { color: var(--j-num); }
+.calls .p { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calls .s { font-family: var(--mono); font-size: 12px; font-weight: 700; }
+.calls .s.good { color: var(--j-str); }
+.calls .s.bad { color: var(--j-lit); }
+.calls .ms { font-family: var(--mono); font-size: 11.5px; color: var(--wire-soft); }
+.wire-empty { padding: 22px 14px; color: var(--wire-soft); }
+.detail { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.detail .url { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.detail .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.detail details { border-top: 1px solid var(--wire-line); padding-top: 10px; }
+.detail summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.detail .note { color: var(--wire-soft); font-size: 12px; margin-bottom: 6px; }
+.headers { font-family: var(--mono); font-size: 12px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 10px; }
+.headers dt { color: var(--wire-soft); }
+.headers dd { margin: 0; overflow-wrap: anywhere; }
+pre.json { margin: 0; padding: 10px 12px; background: var(--wire-raise); border: 1px solid var(--wire-line); border-radius: 8px; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.j-key { color: var(--j-key); } .j-str { color: var(--j-str); } .j-num { color: var(--j-num); } .j-lit { color: var(--j-lit); }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 8px; font-weight: 550; z-index: 60; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1180px) {
+  body, body.wire-open { grid-template-columns: 220px minmax(0, 1fr); }
+  .wire { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); z-index: 40; box-shadow: -8px 0 32px rgba(0, 0, 0, 0.35); }
+}
+.top-brand { display: none; }
+.who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--soft); }
+.who b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.chip.role { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 760px) { .who { display: none !important; } }
+@media (hover: none) {
+  tbody tr:hover { background: transparent; }
+  .calls li button:hover { background: transparent; }
+  .calls li button[aria-current="true"] { background: var(--wire-raise); }
+}
+/* ---------- phones (and a phone held sideways): bottom tab bar, card lists, touch-sized controls ---------- */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  html { -webkit-text-size-adjust: 100%; }
+  body, body.wire-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  @supports (height: 100dvh) { html, body { height: 100dvh; } }
+
+  /* the navigation becomes a tab bar under the thumb */
+  .rail { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; flex-direction: row; align-items: stretch; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    gap: 0; overflow: visible; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+  .rail .brand, .rail-foot { display: none; }
+  .rail ul { flex: 1; flex-direction: row; gap: 0; overflow: visible; }
+  .rail li { flex: 1 1 0; min-width: 0; }
+  .rail a { flex-direction: column; justify-content: center; align-items: center; gap: 3px; min-height: 58px; padding: 6px 4px; border-radius: 0; font-size: 12px; text-align: center; }
+  .rail a svg { width: 22px; height: 22px; opacity: 1; }
+  .rail a span { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: nowrap; }
+
+  .top { gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); justify-content: flex-start; }
+  .top-brand { display: block; flex: none; }
+  .conn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 12px; }
+  .conn .host { max-width: none; flex: 1; min-width: 0; text-align: left; }
+  #wireToggle { flex: none; }
+  #view { padding: 16px max(14px, env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .page { gap: 18px; }
+  h1 { font-size: 22px; }
+
+  /* touch sizes: 44px targets, 16px text in fields (anything smaller makes iOS zoom the page when a field is tapped) */
+  .btn, .btn.small, .btn.quiet { min-height: 44px; padding: 9px 16px; font-size: 15px; justify-content: center; }
+  .btn.quiet { padding-inline: 10px; }
+  input[type=text], input[type=password], input[type=number], input[type=date], input[type=url], select { min-height: 46px; font-size: 16px; padding: 9px 12px; }
+  .pager select { min-height: 44px; padding: 8px 10px; }
+  .check { min-height: 44px; align-items: flex-start; gap: 12px; padding-block: 8px; }
+  .check input { width: 24px; height: 24px; margin: 0; flex: none; }
+  form.inline .field { flex: 1 1 140px; min-width: 0; }
+  form.inline > .btn, form.inline > div > .btn { flex: 1 1 auto; }
+  form.inline > div:not(.field) { flex: 1 1 100%; padding-top: 0 !important; }
+  form.inline > div:not(.field) .btn { flex: 1 1 0; }
+  .panel > header { flex-wrap: wrap; padding: 12px 14px; }
+  .panel > header .inline { flex: 1 1 100%; }
+  .panel > header .inline .btn { flex: 1 1 auto; }
+  .panel .body { padding: 14px; }
+  dl.kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  dl.kv dd { margin-bottom: 10px; }
+  .figure { padding: 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .figure:last-child { border-bottom: 0; }
+  .figure .v { font-size: 28px; }
+  .pager { padding: 12px 14px; }
+  .pager .ctl { width: 100%; flex-wrap: wrap; }
+  .pager .ctl .btn { flex: 1 1 0; }
+
+  /* lists: cards instead of sideways-scrolling tables; the whole card is the tap target of its link */
+  .tablewrap { overflow: visible; }
+  table.cards, table.cards tbody { display: block; }
+  table.cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  table.cards tr { display: grid; position: relative; column-gap: 12px; row-gap: 3px; align-items: baseline; padding: 14px; border-bottom: 1px solid var(--line); min-height: 64px; }
+  table.cards tbody tr:last-child { border-bottom: 0; }
+  table.cards td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+  table.cards td a::after { content: ""; position: absolute; inset: 0; }
+  table.cards td a { font-weight: 600; font-size: 16px; }
+  table.cards .num { text-align: right; }
+  table.cust tr { grid-template-columns: minmax(0, 1fr) auto; }
+  table.cust td:nth-child(1) { grid-area: 1 / 1; }
+  table.cust td:nth-child(2) { grid-area: 1 / 2; color: var(--soft); }
+  table.cust td:nth-child(3) { grid-area: 2 / 1 / 3 / 3; color: var(--soft); }
+  table.cust td:nth-child(4) { grid-area: 3 / 1 / 4 / 3; color: var(--soft); }
+  table.acct tr { grid-template-columns: minmax(0, 1fr) auto; }
+  table.acct td:nth-child(1) { grid-area: 1 / 1; }
+  table.acct td:nth-child(2) { grid-area: 1 / 2; }
+  table.acct td:nth-child(3) { grid-area: 2 / 1; font-weight: 600; }
+  table.acct td:nth-child(4) { grid-area: 2 / 2; color: var(--soft); }
+  table.acct td:nth-child(3)::before { content: "Current "; font-weight: 400; color: var(--soft); }
+  table.acct td:nth-child(4)::before { content: "Available "; }
+  table.txn tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+  table.txn td:nth-child(2) { grid-area: 1 / 1 / 2 / 3; font-weight: 600; }
+  table.txn td:nth-child(2) .cellsub { font-weight: 400; }
+  table.txn td:nth-child(4) { grid-area: 1 / 3; font-weight: 600; }
+  table.txn td:nth-child(1) { grid-area: 2 / 1; color: var(--soft); font-size: 13px; }
+  table.txn td:nth-child(3) { grid-area: 2 / 2; color: var(--soft); font-size: 13px; }
+  table.txn td:nth-child(5) { grid-area: 2 / 3; color: var(--soft); font-size: 13px; }
+  table.txn td:nth-child(5)::before { content: "Balance "; }
+
+  /* API calls: a full-screen sheet above the tab bar */
+  .wire { width: 100%; box-shadow: none; padding-bottom: env(safe-area-inset-bottom); }
+  .wire header { padding: max(10px, env(safe-area-inset-top)) 12px 10px; }
+  .calls { max-height: 40%; }
+  .calls li button { min-height: 48px; padding: 8px 14px; }
+  .detail { padding: 14px max(14px, env(safe-area-inset-left)); }
+  .detail .actions .btn { flex: 1 1 auto; }
+  .detail summary { display: flex; align-items: center; min-height: 44px; margin-bottom: 0; }
+
+  .toast { bottom: calc(82px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); }
+}
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+
+<nav class="rail" aria-label="Main">
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2540D9"/><path d="M9 22V10h6.5a4 4 0 0 1 0 8H13" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><strong>Demo Bank</strong><span>Canonical API client</span></div>
+  </div>
+  <ul id="nav">
+    <li><a href="#/customers" data-nav="customers"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.5a3 3 0 0 1 0 5.5M18 14.8c1.8.7 3 2.4 3 5.2"/></svg><span>Customers</span></a></li>
+    <li><a href="#/accounts" data-nav="accounts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h4"/></svg><span>Accounts</span></a></li>
+    <li><a href="#/transfer" data-nav="transfer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/></svg><span>Transfer</span></a></li>
+    <li><a href="#/settings" data-nav="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></a></li>
+  </ul>
+  <div class="rail-foot">Talks to the canonical API contract, version 1.0.0</div>
+</nav>
+
+<div class="main">
+  <div class="top">
+    <svg class="top-brand" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Demo Bank"><rect width="32" height="32" rx="8" fill="#2540D9"/><path d="M9 22V10h6.5a4 4 0 0 1 0 8H13" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <button class="conn" id="conn" type="button" title="Open settings"><span class="dot" id="connDot"></span><span class="host" id="connHost">Not connected</span></button>
+    <span class="who" id="who" hidden></span>
+    <button class="btn small" id="authBtn" type="button" hidden>Sign in</button>
+    <button class="btn" id="wireToggle" type="button" aria-expanded="true" aria-controls="wire">API calls <span id="wireCount" class="soft"></span></button>
+  </div>
+  <main id="view" tabindex="-1" aria-live="polite"></main>
+</div>
+
+<aside class="wire" id="wire" aria-label="API calls">
+  <header>
+    <h2>API calls</h2>
+    <div class="inline" style="gap:4px">
+      <button class="btn quiet small" id="wireClear" type="button">Clear</button>
+      <button class="btn quiet small" id="wireClose" type="button" aria-label="Close API calls">Close</button>
+    </div>
+  </header>
+  <ul class="calls" id="calls"></ul>
+  <div class="detail" id="detail"></div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   Small helpers
+   ===================================================================== */
+const SETTINGS_KEY = 'demobankFrontend.settings.v1';
+const SECRETS_KEY = 'demobankFrontend.secrets.v1';
+const RECENT_KEY = 'demobankFrontend.recentAccounts.v1';
+const SESSION_KEY = 'demobankFrontend.session.v1';   // sign-in tokens (authorization code flow)
+const PKCE_KEY = 'demobankFrontend.pkce.v1';         // one sign-in attempt in flight; lives in this tab only
+
+function safeStorage(name) {
+  try { const s = window[name]; s.getItem('__probe'); return s; } catch (e) { return null; }
+}
+const LS = safeStorage('localStorage');
+const SS = safeStorage('sessionStorage');
+const store = {
+  get(area, key) { try { return area ? JSON.parse(area.getItem(key) || 'null') : null; } catch (e) { return null; } },
+  set(area, key, value) { try { if (area) area.setItem(key, JSON.stringify(value)); return !!area; } catch (e) { return false; } },
+  del(area, key) { try { if (area) area.removeItem(key); } catch (e) { /* storage unavailable */ } },
+};
+
+/* DOM builder: text always goes in as text, never as HTML. */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, String(v));
+    }
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid);
+  }
+  return el;
+}
+const $ = (sel, root = document) => root.querySelector(sel);
+/* replaceChildren that skips null/false (the native one would print "null") */
+function fill(el, ...kids) { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); }
+
+const moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+function money(m) {
+  if (!m || typeof m.amount !== 'number') return '\u2014';
+  const cur = m.currency || 'USD';
+  const f = cur === 'USD' ? moneyFmt : new Intl.NumberFormat('en-US', { style: 'currency', currency: cur });
+  const s = f.format(Math.abs(m.amount));
+  return m.amount < 0 ? '\u2212' + s : s;
+}
+function fmtDate(iso) {
+  if (!iso) return '\u2014';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+const dash = (v) => (v == null || v === '' ? '\u2014' : v);
+const sentenceCase = (s) => (s === 'ACH' ? 'ACH' : s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : '');
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+async function copyText(text, label) {
+  try { await navigator.clipboard.writeText(text); toast((label || 'Text') + ' copied'); return; } catch (e) { /* fall back below */ }
+  const ta = h('textarea', { style: 'position:fixed;left:-999px;top:0' });
+  ta.value = text; document.body.append(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  toast(ok ? (label || 'Text') + ' copied' : 'Copy is blocked in this browser');
+}
+
+/* =====================================================================
+   Settings and secrets
+   ===================================================================== */
+const DEFAULTS = {
+  baseUrl: '',
+  authMode: 'none',        // none | bearer | oauth | authcode | apikey
+  tokenUrl: '',
+  clientId: '',
+  scope: 'customers:read accounts:read transfers:write',
+  clientAuth: 'basic',     // basic | body
+  acAuthorizeUrl: '',      // authorization code + PKCE (authcode): where the browser signs in
+  acTokenUrl: '',
+  acClientId: '',
+  acScope: 'openid customers:read accounts:read transfers:write',
+  acLogoutUrl: '',
+  acExtra: '',             // extra authorize parameters, as a query string, e.g. audience=https://api.demobank.example
+  apiKeyHeader: 'X-API-Key',
+  timeoutSec: 20,
+  remember: true,
+  wireOpen: true,
+};
+let S = Object.assign({}, DEFAULTS, store.get(LS, SETTINGS_KEY) || {});
+const EMPTY_SECRETS = { bearerToken: '', clientSecret: '', apiKey: '' };
+let SECRETS = Object.assign({}, EMPTY_SECRETS, S.remember ? (store.get(LS, SECRETS_KEY) || store.get(SS, SECRETS_KEY) || {}) : {});
+let tokenCache = null; // { value, expiresAt }
+// Signed-in user (authorization code + PKCE): { accessToken, refreshToken, idToken, scope, expiresAt, ttl, tokenUrl, clientId }.
+// Kept in local storage only when "Save credentials on this device" is on; otherwise in memory and gone on reload.
+let SESSION = S.remember ? (store.get(LS, SESSION_KEY) || null) : null;
+let authNotice = null;       // message to show on the settings screen after a failed sign-in
+let autoTestPending = false; // run the connection test when settings opens after a sign-in
+
+function persistSettings() {
+  if (!store.set(LS, SETTINGS_KEY, S)) return false;
+  if (S.remember) { if (!store.set(LS, SECRETS_KEY, SECRETS)) return false; } else store.del(LS, SECRETS_KEY);
+  store.del(SS, SECRETS_KEY); // older versions kept secrets here
+  persistSession();
+  return true;
+}
+function persistSession() {
+  if (SESSION && S.remember) store.set(LS, SESSION_KEY, SESSION); else store.del(LS, SESSION_KEY);
+}
+function normalizeBase(raw) {
+  const t = (raw || '').trim().replace(/\/+$/, '');
+  if (!t) return null;
+  try {
+    const u = new URL(t);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    return t;
+  } catch (e) { return null; }
+}
+const hasSecrets = () => !!(SECRETS.bearerToken || SECRETS.clientSecret || SECRETS.apiKey);
+const AUTH_LABEL = { none: 'No authentication', bearer: 'Bearer token', oauth: 'OAuth 2.0 client credentials', authcode: 'OAuth 2.0 authorization code + PKCE', apikey: 'API key header' };
+
+/* =====================================================================
+   Call log (the "API calls" panel reads this)
+   ===================================================================== */
+const calls = [];
+let callSeq = 0;
+let selectedCall = null;
+let connState = 'unknown';
+
+function redactHeaders(headers, kind) {
+  const out = [];
+  for (const [k, v] of Object.entries(headers)) {
+    const lower = k.toLowerCase();
+    if (lower === 'authorization' || (kind === 'apikey' && lower === (S.apiKeyHeader || '').toLowerCase())) {
+      const idx = v.indexOf(' ');
+      const scheme = lower === 'authorization' && idx > 0 ? v.slice(0, idx + 1) : '';
+      const secret = idx > 0 && lower === 'authorization' ? v.slice(idx + 1) : v;
+      out.push([k, scheme + '\u2022\u2022\u2022\u2022' + secret.slice(-4)]);
+    } else out.push([k, v]);
+  }
+  return out;
+}
+function record(call) {
+  call.id = ++callSeq;
+  call.time = new Date();
+  calls.unshift(call);
+  if (calls.length > 60) calls.pop();
+  selectedCall = call.id;
+  if (call.status != null) connState = 'ok';
+  else if (call.error) connState = 'down';
+  renderWire();
+  renderChip();
+  return call;
+}
+function displayPath(url) {
+  const base = normalizeBase(S.baseUrl);
+  return base && url.startsWith(base) ? url.slice(base.length) || '/' : url;
+}
+
+/* =====================================================================
+   Auth and requests
+   ===================================================================== */
+class AuthProblem extends Error {}
+
+async function fetchWithTimeout(url, init) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.max(1, Number(S.timeoutSec) || 20) * 1000);
+  try { return await fetch(url, Object.assign({ cache: 'no-store', credentials: 'omit', signal: ctl.signal }, init)); }
+  finally { clearTimeout(timer); }
+}
+function utf8Btoa(s) { return btoa(unescape(encodeURIComponent(s))); }
+
+// The scope list as the OAuth spec wants it: tokens separated by single spaces. Commas (a common slip: "a:read, b:read") become spaces.
+function scopeParam() { return String(S.scope || '').split(/[\s,]+/).filter(Boolean).join(' '); }
+async function fetchToken() {
+  if (!S.tokenUrl.trim() || !S.clientId.trim() || !SECRETS.clientSecret) throw new AuthProblem('OAuth needs a token URL, client ID and client secret. Add them in Settings.');
+  const body = new URLSearchParams({ grant_type: 'client_credentials' });
+  const scope = scopeParam();
+  if (scope) body.set('scope', scope);
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
+  if (S.clientAuth === 'basic') headers.Authorization = 'Basic ' + utf8Btoa(S.clientId + ':' + SECRETS.clientSecret);
+  else { body.set('client_id', S.clientId); body.set('client_secret', SECRETS.clientSecret); }
+  // what the API calls panel and "Copy as cURL" show: exactly the body that is sent, with only the secret hidden
+  const shownBody = body.toString().replace(/client_secret=[^&]*/, 'client_secret=\u2022\u2022\u2022\u2022');
+  const call = {
+    method: 'POST', url: S.tokenUrl.trim(), display: S.tokenUrl.trim(), kind: 'token', authKind: 'basic-client',
+    reqHeaders: redactHeaders(headers, 'basic'), reqBody: shownBody,
+  };
+  const t0 = performance.now();
+  let res, text;
+  try {
+    res = await fetchWithTimeout(call.url, { method: 'POST', headers, body });
+    text = await res.text();
+  } catch (e) {
+    call.ms = Math.round(performance.now() - t0); call.error = e.name === 'AbortError' ? 'No response from the token endpoint in time' : 'Could not reach the token endpoint';
+    record(call);
+    throw new AuthProblem(call.error + '. Check the token URL. If the identity server shows that it did receive the request, the browser blocked its answer because the answer has no Access-Control-Allow-Origin header for this page (origin ' + location.origin + '). Allow that origin on the server; in Keycloak, add it under the client\u2019s Web origins.');
+  }
+  call.ms = Math.round(performance.now() - t0); call.status = res.status; call.resHeaders = [...res.headers.entries()];
+  let json = null; try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
+  if (json && json.access_token) { const shown = Object.assign({}, json, { access_token: '\u2022\u2022\u2022\u2022' + String(json.access_token).slice(-4) }); call.resText = JSON.stringify(shown); call.resJson = shown; }
+  else { call.resText = text; call.resJson = json; }
+  record(call);
+  if (!res.ok || !json || !json.access_token) {
+    const why = json && (json.error_description || json.error) ? ' (' + (json.error_description || json.error) + ')' : '';
+    const scopeHint = /scope/i.test(String((json && (json.error_description || json.error)) || '')) ? ' Check that every scope is space separated, exists on the identity server, and is assigned to this client (in Keycloak: Client scopes, then the client\u2019s Client scopes tab).' : '';
+    throw new AuthProblem('The token endpoint refused the client credentials: HTTP ' + res.status + why + '.' + scopeHint);
+  }
+  const ttl = Number(json.expires_in) > 0 ? Number(json.expires_in) : 300;
+  tokenCache = { value: json.access_token, expiresAt: Date.now() + ttl * 1000, ttl, scope: json.scope || S.scope };
+  return tokenCache.value;
+}
+
+/* =====================================================================
+   OAuth 2.0 authorization code + PKCE (the user signs in; roles come from the token)
+   ===================================================================== */
+class NeedsSignIn extends AuthProblem {}
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomToken = (n) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+async function pkceChallenge(verifier) { return b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))); }
+function decodeJwt(t) {
+  try {
+    const p = String(t || '').split('.');
+    if (p.length !== 3) return null;
+    const s = p[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s + '='.repeat((4 - s.length % 4) % 4)), (c) => c.charCodeAt(0))));
+  } catch (e) { return null; }
+}
+const redirectUri = () => location.origin + location.pathname;   // no query, no hash: register exactly this
+const HIDDEN_ROLES = /^(offline_access|uma_authorization|default-roles-.*)$/;
+function sessionInfo() {
+  if (!SESSION) return null;
+  const at = decodeJwt(SESSION.accessToken), id = decodeJwt(SESSION.idToken);
+  const claims = [at, id].filter(Boolean);
+  const first = (k) => { for (const c of claims) if (c[k]) return c[k]; return null; };
+  const name = first('name') || first('preferred_username') || first('email') || first('sub') || 'Signed-in user';
+  const roles = new Set();
+  const add = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[\s,]+/) : []).filter(Boolean).forEach((x) => { if (!HIDDEN_ROLES.test(String(x))) roles.add(String(x)); });
+  for (const c of claims) {
+    add(c.roles); add(c.role); add(c.groups);
+    if (c.realm_access) add(c.realm_access.roles);
+    if (c.resource_access && SESSION.clientId && c.resource_access[SESSION.clientId]) add(c.resource_access[SESSION.clientId].roles);
+  }
+  const rawScope = SESSION.scope || (at && (at.scope || (Array.isArray(at.scp) ? at.scp.join(' ') : at.scp))) || '';
+  return { name: String(name), roles: [...roles], scopes: String(rawScope).split(/\s+/).filter(Boolean), claims: at || id || null, opaque: !at, expiresAt: SESSION.expiresAt, renewable: !!SESSION.refreshToken };
+}
+const whoLine = () => { const i = sessionInfo(); return i ? 'Signed in as ' + i.name + (i.roles.length ? ' with the roles ' + i.roles.join(', ') : ' (no roles found in the token)') + '.' : ''; };
+function endSession() { SESSION = null; persistSession(); renderChip(); }
+const validUrl = (u) => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'http:' || x.protocol === 'https:'; } catch (e) { return false; } };
+const acScopeParam = (s) => String((s || S).acScope || '').split(/[\s,]+/).filter(Boolean).join(' ');
+function authcodeConfigErrors(c) {
+  const errs = [];
+  if (location.origin === 'null' || !/^https?:$/.test(location.protocol)) errs.push('Sign-in needs this page to be served over http or https, not opened from disk. Serve it from a local web server, for example python3 -m http.server, and open it at http://localhost:PORT/.');
+  if (!validUrl(c.acAuthorizeUrl)) errs.push('Enter the authorization URL (http:// or https://).');
+  if (!validUrl(c.acTokenUrl)) errs.push('Enter the token URL (http:// or https://).');
+  if (!String(c.acClientId || '').trim()) errs.push('Enter the client ID of a public client.');
+  if (String(c.acLogoutUrl || '').trim() && !validUrl(c.acLogoutUrl)) errs.push('The logout URL must start with http:// or https://, or be empty.');
+  return errs;
+}
+const RESERVED_PARAMS = new Set(['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'nonce', 'code_challenge', 'code_challenge_method']);
+
+/* Leaves the page for the identity server. Returns { ok:false, errors } if it cannot start. */
+async function startSignIn(returnHash, opts) {
+  const errs = authcodeConfigErrors(S);
+  if (errs.length) return { ok: false, errors: errs };
+  if (!(window.crypto && crypto.subtle)) return { ok: false, errors: ['This browser only offers the secure random and hashing functions that PKCE needs on https or on http://localhost. Open this page from one of those addresses.'] };
+  const verifier = randomToken(64), state = randomToken(24), nonce = randomToken(24);
+  const challenge = await pkceChallenge(verifier);
+  const scope = acScopeParam();
+  const u = new URL(S.acAuthorizeUrl.trim());
+  const p = u.searchParams;
+  p.set('response_type', 'code'); p.set('client_id', S.acClientId.trim()); p.set('redirect_uri', redirectUri());
+  if (scope) p.set('scope', scope);
+  p.set('state', state); p.set('code_challenge', challenge); p.set('code_challenge_method', 'S256');
+  if (/(^|\s)openid(\s|$)/.test(scope)) p.set('nonce', nonce);
+  for (const [k, v] of new URLSearchParams(String(S.acExtra || '').replace(/^\?/, '')).entries()) if (!RESERVED_PARAMS.has(k)) p.set(k, v);
+  store.set(SS, PKCE_KEY, { state, verifier, nonce, redirectUri: redirectUri(), returnHash: returnHash || '#/customers', autoTest: !!(opts && opts.autoTest), authorizeUrl: u.toString(), tokenUrl: S.acTokenUrl.trim(), clientId: S.acClientId.trim(), scope, startedAt: Date.now() });
+  location.assign(u.toString());
+  return { ok: true };
+}
+async function beginSignIn(returnHash) {
+  const r = await startSignIn(returnHash || location.hash || '#/customers');
+  if (!r.ok) { toast(r.errors[0]); if (location.hash !== '#/settings') location.hash = '#/settings'; }
+}
+
+/* One request to the token endpoint, shown in the API calls panel with the secrets hidden. */
+const last4 = (v) => '\u2022\u2022\u2022\u2022' + String(v).slice(-4);
+async function tokenRequest(tokenUrl, params, rec) {
+  const body = new URLSearchParams(params);
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };
+  const shownBody = body.toString().replace(/(^|&)(code|code_verifier|refresh_token)=([^&]*)/g, (m, a, k, v) => a + k + '=' + last4(decodeURIComponent(v)));
+  const call = { method: 'POST', url: tokenUrl, display: tokenUrl, kind: 'token', authKind: 'none', reqHeaders: redactHeaders(headers, 'none'), reqBody: shownBody };
+  const t0 = performance.now();
+  let res, text;
+  try { res = await fetchWithTimeout(tokenUrl, { method: 'POST', headers, body }); text = await res.text(); }
+  catch (e) {
+    call.ms = Math.round(performance.now() - t0); call.error = e.name === 'AbortError' ? 'No response from the token endpoint in time' : 'Could not reach the token endpoint';
+    record(call);
+    const err = new AuthProblem(call.error + '. Check the token URL. If the identity server shows that it did receive the request, the browser blocked its answer because the answer has no Access-Control-Allow-Origin header for this page (origin ' + location.origin + '). Allow that origin on the server; in Keycloak, add it under the client\u2019s Web origins.');
+    err.network = true; throw err;
+  }
+  call.ms = Math.round(performance.now() - t0); call.status = res.status; call.resHeaders = [...res.headers.entries()];
+  let json = null; try { json = JSON.parse(text); } catch (e) { /* not JSON */ }
+  if (json && json.access_token) {
+    const shown = Object.assign({}, json);
+    for (const k of ['access_token', 'refresh_token', 'id_token']) if (shown[k]) shown[k] = last4(shown[k]);
+    call.resText = JSON.stringify(shown); call.resJson = shown;
+  } else { call.resText = text; call.resJson = json; }
+  record(call);
+  if (!res.ok || !json || !json.access_token) {
+    const why = json && (json.error_description || json.error) ? ' (' + (json.error_description || json.error) + ')' : '';
+    const err = new AuthProblem('The token endpoint refused the request: HTTP ' + res.status + why + '.');
+    err.grant = json && json.error; throw err;
+  }
+  const ttl = Number(json.expires_in) > 0 ? Number(json.expires_in) : 300;
+  if (rec && rec.nonce && json.id_token) {
+    const idc = decodeJwt(json.id_token);
+    if (idc && idc.nonce !== rec.nonce) throw new AuthProblem('The ID token does not carry the nonce this sign-in sent, so it was rejected. Start the sign-in again.');
+  }
+  return { json, ttl };
+}
+function adoptTokens(json, ttl, ctx) {
+  const prev = SESSION && SESSION.clientId === ctx.clientId && SESSION.tokenUrl === ctx.tokenUrl ? SESSION : null;
+  SESSION = { accessToken: json.access_token, refreshToken: json.refresh_token || (prev && prev.refreshToken) || '', idToken: json.id_token || (prev && prev.idToken) || '',
+    scope: json.scope || (prev && prev.scope) || ctx.scope || '', expiresAt: Date.now() + ttl * 1000, ttl, tokenUrl: ctx.tokenUrl, clientId: ctx.clientId };
+  persistSession(); renderChip();
+}
+
+let refreshing = null;
+async function getAuthcodeToken(force) {
+  if (!SESSION) throw new NeedsSignIn('You are not signed in.');
+  if (!force && SESSION.expiresAt - Date.now() > 30000) return SESSION.accessToken;
+  if (!SESSION.refreshToken) {
+    if (!force && SESSION.expiresAt > Date.now()) return SESSION.accessToken;
+    endSession(); throw new NeedsSignIn('Your session has expired and cannot be renewed.');
+  }
+  // one renewal at a time: servers that rotate refresh tokens reject a second, parallel use of the same token
+  if (!refreshing) {
+    const ctx = { tokenUrl: SESSION.tokenUrl, clientId: SESSION.clientId, scope: SESSION.scope };
+    const rt = SESSION.refreshToken;
+    refreshing = tokenRequest(ctx.tokenUrl, { grant_type: 'refresh_token', refresh_token: rt, client_id: ctx.clientId })
+      .then(({ json, ttl }) => { adoptTokens(json, ttl, ctx); return SESSION.accessToken; })
+      .catch((e) => { if (e instanceof AuthProblem && !e.network) { endSession(); throw new NeedsSignIn('Your session could not be renewed. ' + e.message); } throw e; })
+      .finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+function signOut() {
+  const idToken = SESSION && SESSION.idToken;
+  endSession();
+  if (validUrl(S.acLogoutUrl)) {
+    const u = new URL(S.acLogoutUrl.trim());
+    if (idToken) u.searchParams.set('id_token_hint', idToken);
+    u.searchParams.set('client_id', S.acClientId.trim());
+    u.searchParams.set('post_logout_redirect_uri', redirectUri());
+    location.assign(u.toString());
+    return true;
+  }
+  return false;
+}
+
+/* The identity server sent the browser back here with ?code=...&state=... (or ?error=...). */
+function looksLikeCallback() {
+  const qs = new URLSearchParams(location.search);
+  return (qs.has('code') || qs.has('error')) && (qs.has('state') || !!store.get(SS, PKCE_KEY));
+}
+async function handleCallback() {
+  const qs = new URLSearchParams(location.search);
+  const rec = store.get(SS, PKCE_KEY);
+  store.del(SS, PKCE_KEY);   // a sign-in attempt can be completed once
+  try { history.replaceState(null, '', location.pathname + (rec && rec.returnHash ? rec.returnHash : '#/settings')); } catch (e) { /* keep the query */ }
+  const fail = (message) => ({ ok: false, message });
+  if (!rec) return fail('A sign-in response arrived, but this browser tab did not start a sign-in (or it was started in another tab). Nothing was exchanged. Press Sign in again.');
+  const echoed = new URLSearchParams(rec.authorizeUrl.split('?')[1] || '');
+  const ar = { method: 'GET', url: rec.authorizeUrl, display: new URL(rec.authorizeUrl).pathname, kind: 'authorize', authKind: 'none', badge: 'NAV',
+    reqHeaders: [...echoed.entries()].map(([k, v]) => [k, v]),
+    resText: qs.has('error') ? 'Returned to ' + rec.redirectUri + ' with error=' + qs.get('error') + (qs.get('error_description') ? ' (' + qs.get('error_description') + ')' : '')
+      : 'The identity server signed the user in and sent the browser back to ' + rec.redirectUri + ' with code=' + last4(qs.get('code')) + ' and state=' + last4(qs.get('state') || '') + '. The code is single use and worthless without the code_verifier that never left this tab.' };
+  record(ar);
+  if (qs.get('state') !== rec.state) return fail('The sign-in response carried a different state value than the request, so it was ignored and nothing was exchanged. This protects against forged sign-in responses. Press Sign in again.');
+  if (qs.has('error')) return fail('The identity server did not sign you in: ' + qs.get('error') + (qs.get('error_description') ? ' (' + qs.get('error_description') + ')' : '') + '.');
+  try {
+    const { json, ttl } = await tokenRequest(rec.tokenUrl, { grant_type: 'authorization_code', code: qs.get('code'), redirect_uri: rec.redirectUri, client_id: rec.clientId, code_verifier: rec.verifier }, rec);
+    adoptTokens(json, ttl, { tokenUrl: rec.tokenUrl, clientId: rec.clientId, scope: rec.scope });
+  } catch (e) { if (e instanceof AuthProblem) return fail(e.message + (e.grant === 'invalid_grant' ? ' The code may have been used already, or the redirect URI or PKCE values did not match.' : '')); throw e; }
+  return { ok: true, rec };
+}
+
+async function getToken() {
+  if (tokenCache && tokenCache.expiresAt - Date.now() > 30000) return tokenCache.value;
+  return fetchToken();
+}
+async function authHeaders() {
+  switch (S.authMode) {
+    case 'bearer':
+      if (!SECRETS.bearerToken) throw new AuthProblem('No bearer token is set. Add one in Settings.');
+      return { headers: { Authorization: 'Bearer ' + SECRETS.bearerToken }, kind: 'bearer' };
+    case 'apikey':
+      if (!SECRETS.apiKey) throw new AuthProblem('No API key is set. Add one in Settings.');
+      return { headers: { [S.apiKeyHeader || 'X-API-Key']: SECRETS.apiKey }, kind: 'apikey' };
+    case 'oauth':
+      return { headers: { Authorization: 'Bearer ' + await getToken() }, kind: 'bearer' };
+    case 'authcode':
+      return { headers: { Authorization: 'Bearer ' + await getAuthcodeToken() }, kind: 'bearer' };
+    default:
+      return { headers: {}, kind: 'none' };
+  }
+}
+
+/* Returns { ok, status, data, problem, call } or { ok:false, notConfigured | authError | network } */
+async function api(method, path, opts) {
+  const { query, body, retry401 = true } = opts || {};
+  const base = normalizeBase(S.baseUrl);
+  if (!base) return { ok: false, notConfigured: true };
+  const url = new URL(base + path);
+  if (query) for (const [k, v] of Object.entries(query)) if (v !== '' && v != null) url.searchParams.set(k, String(v));
+  let auth;
+  try { auth = await authHeaders(); } catch (e) { if (e instanceof AuthProblem) return { ok: false, authError: e.message, needsSignIn: e instanceof NeedsSignIn }; throw e; }
+  const headers = Object.assign({ Accept: 'application/json' }, auth.headers);
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const call = {
+    method, url: url.toString(), display: displayPath(url.toString()), authKind: auth.kind, kind: 'api',
+    authHeaderName: auth.kind === 'apikey' ? (S.apiKeyHeader || 'X-API-Key') : 'Authorization',
+    reqHeaders: redactHeaders(headers, auth.kind), reqBody: body,
+  };
+  const t0 = performance.now();
+  try {
+    const res = await fetchWithTimeout(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    call.ms = Math.round(performance.now() - t0); call.status = res.status; call.resHeaders = [...res.headers.entries()]; call.resText = text;
+    try { call.resJson = JSON.parse(text); } catch (e) { call.resJson = undefined; }
+    record(call);
+    if (res.status === 401 && S.authMode === 'oauth' && method === 'GET' && retry401) { tokenCache = null; return api(method, path, Object.assign({}, opts, { retry401: false })); }
+    if (res.status === 401 && S.authMode === 'authcode' && method === 'GET' && retry401) {
+      try { await getAuthcodeToken(true); } catch (e) { if (e instanceof AuthProblem) return { ok: false, authError: e.message, needsSignIn: e instanceof NeedsSignIn }; throw e; }
+      return api(method, path, Object.assign({}, opts, { retry401: false }));
+    }
+    const data = call.resJson;
+    if (res.ok) return { ok: true, status: res.status, data, call };
+    return { ok: false, status: res.status, data, problem: data && typeof data === 'object' && data.errorCode ? data : null, call };
+  } catch (e) {
+    call.ms = Math.round(performance.now() - t0);
+    call.error = e.name === 'AbortError' ? 'No response within ' + (S.timeoutSec || 20) + ' seconds' : 'The browser could not complete the request';
+    record(call);
+    return { ok: false, network: true, timedOut: e.name === 'AbortError', call };
+  }
+}
+
+/* =====================================================================
+   API calls panel
+   ===================================================================== */
+function highlightJson(text) {
+  const frag = document.createDocumentFragment();
+  const re = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    if (m[1] !== undefined) {
+      if (m[2]) { frag.append(h('span', { class: 'j-key', text: m[1] }), m[2]); }
+      else frag.append(h('span', { class: 'j-str', text: m[1] }));
+    } else if (m[3]) frag.append(h('span', { class: 'j-lit', text: m[3] }));
+    else frag.append(h('span', { class: 'j-num', text: m[0] }));
+    last = re.lastIndex;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+function bodyNode(value, rawText) {
+  let text;
+  if (value !== undefined && value !== null && typeof value === 'object') text = JSON.stringify(value, null, 2);
+  else if (rawText) text = rawText;
+  else return h('p', { class: 'note', text: 'No body.' });
+  const pre = h('pre', { class: 'json' });
+  pre.append(value !== undefined && typeof value === 'object' ? highlightJson(text) : text);
+  return pre;
+}
+function headerList(pairs) {
+  const dl = h('dl', { class: 'headers' });
+  if (!pairs || !pairs.length) return h('p', { class: 'note', text: 'No headers visible.' });
+  for (const [k, v] of pairs) dl.append(h('dt', { text: k }), h('dd', { text: v }));
+  return dl;
+}
+function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+function toCurl(c) {
+  const parts = ['curl -s'];
+  if (c.method !== 'GET') parts.push('-X ' + c.method);
+  if (c.authKind === 'basic-client' && c.reqHeaders.some(([k]) => k.toLowerCase() === 'authorization')) parts.push('-u CLIENT_ID:CLIENT_SECRET');   // only when the credentials really go in a Basic header
+  for (const [k, v] of c.reqHeaders) {
+    const lower = k.toLowerCase();
+    if (c.authKind === 'basic-client' && lower === 'authorization') continue;
+    if (lower === 'authorization') parts.push('-H ' + shq(k + ': Bearer $TOKEN'));
+    else if (c.authKind === 'apikey' && lower === (c.authHeaderName || '').toLowerCase()) parts.push('-H ' + shq(k + ': $API_KEY'));
+    else parts.push('-H ' + shq(k + ': ' + v));
+  }
+  if (c.reqBody !== undefined) parts.push('-d ' + shq(typeof c.reqBody === 'string' ? c.reqBody : JSON.stringify(c.reqBody)));
+  parts.push(shq(c.url));
+  return parts.join(' \\\n  ');
+}
+function renderWire() {
+  const list = $('#calls'), detail = $('#detail');
+  $('#wireCount').textContent = calls.length ? '(' + calls.length + ')' : '';
+  list.replaceChildren();
+  if (!calls.length) {
+    detail.replaceChildren(h('p', { class: 'wire-empty', text: 'Every request this app sends appears here with its headers and response, so you can see exactly what the API returned.' }));
+    return;
+  }
+  for (const c of calls) {
+    const good = c.status != null && c.status < 400;
+    list.append(h('li', null, h('button', {
+      type: 'button', 'aria-current': String(c.id === selectedCall), onclick: () => { selectedCall = c.id; renderWire(); },
+    },
+      h('span', { class: 'm' + (c.method === 'POST' ? ' post' : ''), text: c.method }),
+      h('span', { class: 'p', text: c.display, title: c.url }),
+      h('span', { class: 's ' + (good || c.badge ? 'good' : 'bad'), text: c.status != null ? String(c.status) : (c.badge || 'ERR') }),
+      h('span', { class: 'ms', text: c.ms != null ? c.ms + ' ms' : '' }),
+    )));
+  }
+  const c = calls.find((x) => x.id === selectedCall) || calls[0];
+  const good = c.status != null && c.status < 400;
+  fill(detail,
+    h('div', null,
+      h('div', { class: 'url' }, h('b', { text: c.method + ' ' }), c.url),
+      h('div', { class: 'soft mono', style: 'margin-top:4px', text: (c.status != null ? 'HTTP ' + c.status : c.badge ? 'Browser redirect' : 'No response') + (c.ms != null ? ' in ' + c.ms + ' ms' : '') + ' at ' + c.time.toLocaleTimeString() }),
+    ),
+    c.error ? h('div', { class: 'banner err', style: 'color:#1a0f0f' }, h('span', { class: 't', text: c.error })) : null,
+    h('div', { class: 'actions' },
+      c.kind === 'authorize'
+        ? h('button', { class: 'btn small', type: 'button', onclick: () => copyText(c.url, 'Authorize URL') }, 'Copy URL')
+        : h('button', { class: 'btn small', type: 'button', onclick: () => copyText(toCurl(c), 'cURL command') }, 'Copy as cURL'),
+      c.resText ? h('button', { class: 'btn small', type: 'button', onclick: () => copyText(c.resText, 'Response') }, 'Copy response') : null,
+    ),
+    h('details', { open: true }, h('summary', { text: 'Response' }),
+      c.resHeaders ? h('p', { class: 'note', text: 'The browser only shows headers the server exposes through CORS.' }) : null,
+      c.resHeaders ? headerList(c.resHeaders) : null,
+      c.status != null || c.badge ? bodyNode(c.resJson, c.resText) : h('p', { class: 'note', text: 'The request did not complete.' })),
+    h('details', { open: true }, h('summary', { text: c.kind === 'authorize' ? 'Request parameters' : 'Request' }), headerList(c.reqHeaders), c.reqBody !== undefined ? bodyNode(typeof c.reqBody === 'object' ? c.reqBody : undefined, typeof c.reqBody === 'string' ? c.reqBody : '') : null),
+  );
+}
+function setWire(open) {
+  S.wireOpen = open; document.body.classList.toggle('wire-open', open);
+  $('#wireToggle').setAttribute('aria-expanded', String(open));
+  store.set(LS, SETTINGS_KEY, S);
+}
+function renderChip() {
+  const base = normalizeBase(S.baseUrl);
+  let host = 'Not connected';
+  if (base) { try { host = new URL(base).host; } catch (e) { host = base; } }
+  const info = S.authMode === 'authcode' ? sessionInfo() : null;
+  const modeText = S.authMode === 'none' ? 'no auth' : S.authMode === 'oauth' ? 'OAuth' : S.authMode === 'bearer' ? 'token' : S.authMode === 'authcode' ? (info ? 'signed in' : 'not signed in') : 'API key';
+  $('#connHost').textContent = host + (base ? ' \u00B7 ' + modeText : '');
+  $('#connDot').className = 'dot' + (base && connState === 'ok' && !(S.authMode === 'authcode' && !info) ? ' ok' : base && connState === 'down' ? ' down' : '');
+  const who = $('#who'), btn = $('#authBtn');
+  btn.hidden = S.authMode !== 'authcode' || !base;
+  btn.textContent = info ? 'Sign out' : 'Sign in';
+  who.hidden = !info;
+  if (info) {
+    const shown = info.roles.slice(0, 3);
+    fill(who, h('b', { text: info.name, title: info.name }), ...shown.map((r) => h('span', { class: 'chip role', text: r })), info.roles.length > 3 ? h('span', { class: 'soft', text: '+' + (info.roles.length - 3) }) : null);
+    who.title = info.roles.length ? 'Roles: ' + info.roles.join(', ') : 'No roles found in the token';
+  }
+}
+
+/* =====================================================================
+   Shared view pieces
+   ===================================================================== */
+const view = () => $('#view');
+let navToken = 0;
+function setTitle(t) { document.title = t + ' \u2013 Demo Bank canonical API'; }
+function pageHead(title, sub, actions) {
+  return h('div', { class: 'page-head' }, h('div', null, h('h1', { text: title }), sub ? h('p', { class: 'sub', text: sub }) : null), actions || null);
+}
+function loading(text) { return h('div', { class: 'panel' }, h('div', { class: 'loading' }, h('span', { class: 'spin' }), text || 'Loading')); }
+function chipFor(status) { return h('span', { class: 'chip ' + String(status).toLowerCase(), text: sentenceCase(status) }); }
+function mount(node) { const v = view(); v.replaceChildren(node); }
+function notConfigured() {
+  return h('div', { class: 'page' }, pageHead('Connect to your API'),
+    h('div', { class: 'panel' }, h('div', { class: 'empty' }, h('h2', { text: 'No API base URL yet' }),
+      h('p', { text: 'Enter the base URL of the canonical API and how to authenticate. Nothing is sent until you do.' }),
+      h('p', { style: 'margin-top:14px' }, h('a', { class: 'btn primary', href: '#/settings', text: 'Open settings' })))));
+}
+function errorBanner(r, what) {
+  if (r.notConfigured) return h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'No API base URL is set.' }), h('span', null, h('a', { href: '#/settings', text: 'Open settings' }), ' to add it.'));
+  if (r.needsSignIn) return h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'Sign in to continue.' }), h('span', { text: r.authError }),
+    h('div', { class: 'inline' }, h('button', { class: 'btn primary small', type: 'button', onclick: () => beginSignIn() }, 'Sign in'), h('a', { class: 'btn quiet small', href: '#/settings', text: 'Open settings' })));
+  if (r.authError) return h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'Could not sign in.' }), h('span', { text: r.authError }), h('span', null, h('a', { href: '#/settings', text: 'Check the credentials in settings' }), '.'));
+  if (r.network) {
+    return h('div', { class: 'banner err', role: 'alert' },
+      h('span', { class: 't', text: r.timedOut ? 'The API did not answer in time.' : 'Could not reach the API.' }),
+      h('span', { text: 'The browser blocked the request or no connection was made. Check that:' }),
+      h('ul', null,
+        h('li', { text: 'the base URL in settings is correct and the API is running,' }),
+        h('li', { text: 'the API allows requests from this page (CORS), including the Authorization header,' }),
+        h('li', { text: 'a page served over https is not calling an http address.' })),
+      h('span', null, h('a', { href: '#/settings', text: 'Open settings' }), ' or look at the failed call under API calls.'));
+  }
+  const p = r.problem;
+  if (p) {
+    return h('div', { class: 'banner err', role: 'alert' },
+      h('span', { class: 't', text: p.title || 'The request failed' }),
+      p.detail ? h('span', { text: p.detail }) : null,
+      Array.isArray(p.errors) && p.errors.length ? h('ul', null, p.errors.map((e) => h('li', null, h('b', { text: e.field + ': ' }), e.message))) : null,
+      h('div', { class: 'meta' },
+        h('span', { class: 'chip code', text: p.errorCode }), h('span', { text: 'HTTP ' + (p.status || r.status) }),
+        p.traceId ? h('span', null, 'Trace ', h('span', { class: 'mono', text: p.traceId })) : null),
+      S.authMode === 'authcode' && (r.status === 403 || r.status === 401) && whoLine() ? h('span', { class: 'soft', text: whoLine() + ' A user with a role that allows this call is needed.' }) : null);
+  }
+  const hint = r.status === 401 ? 'The API did not accept the credentials.' : r.status === 403 ? (S.authMode === 'authcode' && whoLine() ? whoLine() + ' That is not allowed to make this call.' : 'The credentials do not have permission for this call.') : r.status === 429 ? 'The rate limit was reached. Wait a moment and try again.' : (what ? 'The ' + what + ' request failed.' : 'The request failed.');
+  return h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'HTTP ' + r.status }), h('span', { text: hint }), h('span', { class: 'soft', text: 'See the response under API calls.' }));
+}
+function pager(o) {
+  const from = o.count ? o.offset + 1 : 0, to = o.offset + o.count;
+  const info = o.count ? from + '\u2013' + to + (o.total != null ? ' of ' + o.total : '') : (o.total != null ? '0 of ' + o.total : 'No results');
+  return h('div', { class: 'pager' },
+    h('span', { text: info }),
+    h('div', { class: 'ctl' },
+      h('label', { for: 'pgsize', style: 'margin:0;font-weight:400', text: 'Per page' }),
+      h('select', { id: 'pgsize', onchange: (e) => o.onLimit(Number(e.target.value)) }, o.limits.map((n) => h('option', { value: n, selected: n === o.limit }, String(n)))),
+      h('button', { class: 'btn small', type: 'button', disabled: o.offset <= 0, onclick: o.onPrev }, 'Previous'),
+      h('button', { class: 'btn small', type: 'button', disabled: !o.hasMore, onclick: o.onNext }, 'Next')));
+}
+function recentAccounts() { const r = store.get(SS, RECENT_KEY); return Array.isArray(r) ? r : []; }
+function addRecent(id) { const r = [id].concat(recentAccounts().filter((x) => x !== id)).slice(0, 6); store.set(SS, RECENT_KEY, r); }
+const RE_CUST = /^C[0-9]{4,}$/, RE_ACCT = /^[0-9]{6,17}$/;
+
+/* =====================================================================
+   Customers
+   ===================================================================== */
+const custState = { limit: 25, offset: 0 };
+
+async function viewCustomers() {
+  const my = ++navToken; setTitle('Customers');
+  if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
+  const idInput = h('input', { type: 'text', id: 'custId', placeholder: 'C1001', autocomplete: 'off', 'aria-label': 'Customer ID', 'aria-describedby': 'custIdErr' });
+  const idErr = h('span', { class: 'err', id: 'custIdErr', role: 'alert' });
+  const jump = h('form', { class: 'inline', onsubmit: (e) => {
+    e.preventDefault();
+    const v = idInput.value.trim().toUpperCase();
+    if (!RE_CUST.test(v)) { idInput.setAttribute('aria-invalid', 'true'); idErr.textContent = 'Customer IDs look like C1001.'; return; }
+    location.hash = '#/customers/' + v;
+  } }, h('div', { class: 'field' }, idInput, idErr), h('button', { class: 'btn', type: 'submit', text: 'Open customer' }));
+  const head = pageHead('Customers', 'Everyone the bank holds, as returned by the canonical API.', jump);
+  const body = h('div');
+  mount(h('div', { class: 'page' }, head, body));
+  body.replaceChildren(loading('Loading customers'));
+  const r = await api('GET', '/customers', { query: { limit: custState.limit, offset: custState.offset } });
+  if (my !== navToken) return;
+  if (!r.ok) { body.replaceChildren(errorBanner(r, 'customer list')); return; }
+  const items = (r.data && r.data.items) || [], page = (r.data && r.data.page) || {};
+  const table = h('div', { class: 'tablewrap' }, h('table', { class: 'cards cust' },
+    h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'Name' }), h('th', { scope: 'col', text: 'Customer ID' }), h('th', { scope: 'col', text: 'Email' }), h('th', { scope: 'col', text: 'Location' }))),
+    h('tbody', null, items.map((c) => h('tr', null,
+      h('td', { class: 'nw' }, h('a', { href: '#/customers/' + encodeURIComponent(c.customerId), text: (c.firstName || '') + ' ' + (c.lastName || '') })),
+      h('td', { class: 'mono nw', text: c.customerId }),
+      h('td', { text: dash(c.email) }),
+      h('td', { class: 'nw', text: c.address && (c.address.city || c.address.state) ? [c.address.city, c.address.state].filter(Boolean).join(', ') : '\u2014' }))))));
+  body.replaceChildren(h('div', { class: 'panel' },
+    items.length ? table : h('div', { class: 'empty' }, h('h2', { text: 'No customers on this page' }), h('p', { text: 'The offset is past the last customer.' })),
+    pager({ offset: page.offset || 0, limit: page.limit || custState.limit, count: items.length, total: page.total, hasMore: !!page.hasMore, limits: [10, 25, 50, 100],
+      onPrev: () => { custState.offset = Math.max(0, custState.offset - custState.limit); viewCustomers(); },
+      onNext: () => { custState.offset += custState.limit; viewCustomers(); },
+      onLimit: (n) => { custState.limit = n; custState.offset = 0; viewCustomers(); } })));
+}
+
+async function viewCustomer(id) {
+  const my = ++navToken; setTitle('Customer ' + id);
+  if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
+  const body = h('div');
+  mount(h('div', { class: 'page' }, pageHead('Customer ' + id, null, h('a', { class: 'btn', href: '#/customers', text: 'All customers' })), body));
+  if (!RE_CUST.test(id)) { body.replaceChildren(h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'That is not a customer ID.' }), h('span', { text: 'Customer IDs look like C1001.' }))); return; }
+  body.replaceChildren(loading('Loading customer'));
+  const [rc, ra] = await Promise.all([api('GET', '/customers/' + encodeURIComponent(id)), api('GET', '/customers/' + encodeURIComponent(id) + '/accounts', { query: { limit: 100 } })]);
+  if (my !== navToken) return;
+  if (!rc.ok) { body.replaceChildren(errorBanner(rc, 'customer')); return; }
+  const c = rc.data, a = c.address || {};
+  const addr = [a.line1, [a.city, a.state].filter(Boolean).join(', ') + (a.postalCode ? ' ' + a.postalCode : '')].filter((x) => x && x.trim());
+  const name = (c.firstName || '') + ' ' + (c.lastName || '');
+  view().querySelector('h1').textContent = name.trim() || 'Customer ' + id;
+  setTitle(name.trim() || id);
+  const profile = h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Profile' }), h('span', { class: 'chip code', text: c.customerId })),
+    h('div', { class: 'body' }, h('dl', { class: 'kv' },
+      h('dt', { text: 'Date of birth' }), h('dd', { text: fmtDate(c.dateOfBirth) }),
+      h('dt', { text: 'Tax ID' }), h('dd', { class: 'mono', text: dash(c.taxIdMasked) }),
+      h('dt', { text: 'Email' }), h('dd', { text: dash(c.email) }),
+      h('dt', { text: 'Phone' }), h('dd', { text: dash(c.phone) }),
+      h('dt', { text: 'Address' }), h('dd', null, addr.length ? addr.map((l) => h('div', { text: l })) : '\u2014'))));
+  let accounts;
+  if (!ra.ok) accounts = errorBanner(ra, 'account list');
+  else {
+    const items = ra.data.items || [];
+    accounts = h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Accounts' }), h('span', { class: 'soft', text: items.length + (items.length === 1 ? ' account' : ' accounts') })),
+      items.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'cards acct' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'Account' }), h('th', { scope: 'col', text: 'Status' }), h('th', { scope: 'col', class: 'num', text: 'Current balance' }), h('th', { scope: 'col', class: 'num', text: 'Available' }))),
+        h('tbody', null, items.map((x) => h('tr', null,
+          h('td', null, h('a', { href: '#/accounts/' + encodeURIComponent(x.accountId), text: sentenceCase(x.type) + ' ' + x.accountNumberMasked }), h('div', { class: 'cellsub', text: 'Opened ' + fmtDate(x.openedDate) })),
+          h('td', { class: 'nw' }, chipFor(x.status)), h('td', { class: 'num', text: money(x.currentBalance) }), h('td', { class: 'num', text: money(x.availableBalance) })))))) : h('div', { class: 'empty', text: 'This customer has no accounts.' }));
+  }
+  body.replaceChildren(profile, accounts);
+  body.style.cssText = 'display:flex;flex-direction:column;gap:22px';
+}
+
+/* =====================================================================
+   Accounts
+   ===================================================================== */
+function viewAccountLookup() {
+  ++navToken; setTitle('Accounts');
+  if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
+  const input = h('input', { type: 'text', id: 'acctId', placeholder: '1000123456', inputmode: 'numeric', autocomplete: 'off', 'aria-describedby': 'acctIdErr' });
+  const err = h('span', { class: 'err', id: 'acctIdErr', role: 'alert' });
+  const form = h('form', { class: 'inline', onsubmit: (e) => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (!RE_ACCT.test(v)) { input.setAttribute('aria-invalid', 'true'); err.textContent = 'Account IDs are 6 to 17 digits.'; return; }
+    location.hash = '#/accounts/' + v;
+  } }, h('div', { class: 'field grow' }, h('label', { for: 'acctId', text: 'Account ID' }), input, err), h('div', { style: 'padding-top:22px' }, h('button', { class: 'btn primary', type: 'submit', text: 'Open account' })));
+  const recent = recentAccounts();
+  mount(h('div', { class: 'page' }, pageHead('Accounts', 'Open an account by its ID, or find it on a customer.'),
+    h('div', { class: 'panel' }, h('div', { class: 'body' }, form)),
+    recent.length ? h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Opened in this session' })),
+      h('div', { class: 'body inline' }, recent.map((id) => h('a', { class: 'btn', href: '#/accounts/' + id, text: id })))) : null));
+  input.focus();
+}
+
+const txState = { acct: null, limit: 10, offset: 0, from: '', to: '' };
+
+async function viewAccount(id) {
+  const my = ++navToken; setTitle('Account ' + id);
+  if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
+  if (txState.acct !== id) Object.assign(txState, { acct: id, limit: 10, offset: 0, from: '', to: '' });
+  const top = h('div'), txBox = h('div');
+  mount(h('div', { class: 'page' }, pageHead('Account ' + id, null, h('a', { class: 'btn', href: '#/accounts', text: 'Find another account' })), top, txBox));
+  top.style.cssText = txBox.style.cssText = 'display:flex;flex-direction:column;gap:22px';
+  if (!RE_ACCT.test(id)) { top.replaceChildren(h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'That is not an account ID.' }), h('span', { text: 'Account IDs are 6 to 17 digits.' }))); return; }
+  top.replaceChildren(loading('Loading account'));
+  const r = await api('GET', '/accounts/' + id);
+  if (my !== navToken) return;
+  if (!r.ok) { top.replaceChildren(errorBanner(r, 'account')); return; }
+  addRecent(id);
+  const a = r.data;
+  view().querySelector('h1').textContent = sentenceCase(a.type) + ' ' + a.accountNumberMasked;
+  const state = { current: a.currentBalance, available: a.availableBalance, asOf: null };
+  const figCur = h('div', { class: 'v' }), figAvail = h('div', { class: 'v' }), noteAvail = h('div', { class: 'n' }), noteAsOf = h('div', { class: 'n' });
+  const paint = () => {
+    figCur.textContent = money(state.current); figAvail.textContent = money(state.available);
+    const hold = state.current && state.available ? Math.round((state.current.amount - state.available.amount) * 100) / 100 : 0;
+    noteAvail.textContent = a.status === 'FROZEN' ? 'This account is frozen, so nothing can be spent or transferred' : a.status === 'CLOSED' ? 'This account is closed' : hold > 0 ? money({ amount: hold, currency: state.current.currency }) + ' is on hold' : hold < 0 ? '' : 'Nothing on hold';
+    noteAsOf.textContent = state.asOf ? 'As of ' + fmtDate(state.asOf) : '';
+  };
+  paint();
+  const refreshBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+    refreshBtn.disabled = true;
+    const b = await api('GET', '/accounts/' + id + '/balance');
+    refreshBtn.disabled = false;
+    if (my !== navToken) return;
+    if (!b.ok) { top.querySelector('.slot').replaceChildren(errorBanner(b, 'balance')); return; }
+    top.querySelector('.slot').replaceChildren();
+    state.current = b.data.currentBalance; state.available = b.data.availableBalance; state.asOf = b.data.asOfDate; paint();
+  } }, 'Refresh balance');
+  top.replaceChildren(
+    h('div', { class: 'slot' }),
+    h('div', { class: 'panel' },
+      h('header', null, h('div', { class: 'inline', style: 'align-items:center' }, chipFor(a.status), h('span', { class: 'soft', text: 'Customer ' }), h('a', { href: '#/customers/' + encodeURIComponent(a.customerId), text: a.customerId }), h('span', { class: 'soft', text: 'Opened ' + fmtDate(a.openedDate) })),
+        h('div', { class: 'inline' }, refreshBtn, h('a', { class: 'btn primary small', href: '#/transfer?from=' + id, text: 'Transfer from this account' }))),
+      h('div', { class: 'figures' },
+        h('div', { class: 'figure' }, h('div', { class: 'k', text: 'Current balance' }), figCur, noteAsOf),
+        h('div', { class: 'figure' }, h('div', { class: 'k', text: 'Available to spend or transfer' }), figAvail, noteAvail))));
+  loadTransactions(id, txBox, my);
+}
+
+async function loadTransactions(id, box, my) {
+  box.replaceChildren(h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Transactions' })), h('div', { class: 'loading' }, h('span', { class: 'spin' }), 'Loading transactions')));
+  const r = await api('GET', '/accounts/' + id + '/transactions', { query: { limit: txState.limit, offset: txState.offset, from: txState.from, to: txState.to } });
+  if (my !== navToken) return;
+  const fromIn = h('input', { type: 'date', id: 'txFrom', value: txState.from }), toIn = h('input', { type: 'date', id: 'txTo', value: txState.to });
+  const filters = h('form', { class: 'inline', onsubmit: (e) => { e.preventDefault(); txState.from = fromIn.value; txState.to = toIn.value; txState.offset = 0; loadTransactions(id, box, my); } },
+    h('div', { class: 'field' }, h('label', { for: 'txFrom', text: 'From' }), fromIn), h('div', { class: 'field' }, h('label', { for: 'txTo', text: 'To' }), toIn),
+    h('div', { style: 'padding-top:22px;display:flex;gap:8px' }, h('button', { class: 'btn', type: 'submit', text: 'Apply dates' }),
+      (txState.from || txState.to) ? h('button', { class: 'btn quiet', type: 'button', onclick: () => { txState.from = txState.to = ''; txState.offset = 0; loadTransactions(id, box, my); } }, 'Clear dates') : null));
+  const head = h('header', null, h('h2', { text: 'Transactions' }), h('span', { class: 'soft', text: 'Newest first' }));
+  if (!r.ok) { box.replaceChildren(h('div', { class: 'panel' }, head, h('div', { class: 'body' }, errorBanner(r, 'transaction')))); return; }
+  const items = r.data.items || [], page = r.data.page || {};
+  const atCap = txState.offset + txState.limit >= 100;
+  const table = h('div', { class: 'tablewrap' }, h('table', { class: 'cards txn' },
+    h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'Date' }), h('th', { scope: 'col', text: 'Description' }), h('th', { scope: 'col', text: 'Type' }), h('th', { scope: 'col', class: 'num', text: 'Amount' }), h('th', { scope: 'col', class: 'num', text: 'Balance after' }))),
+    h('tbody', null, items.map((t) => h('tr', null,
+      h('td', { class: 'nw', text: fmtDate(t.postedDate) }),
+      h('td', null, h('div', { text: dash(t.merchantName || t.description) }), h('div', { class: 'cellsub mono', text: t.transactionId + (t.merchantName && t.description ? ' \u00B7 ' + t.description : '') })),
+      h('td', { class: 'nw', text: sentenceCase(t.type) }),
+      h('td', { class: 'num ' + (t.amount && t.amount.amount < 0 ? 'neg' : 'pos'), text: (t.amount && t.amount.amount > 0 ? '+' : '') + money(t.amount) }),
+      h('td', { class: 'num', text: money(t.balanceAfter) }))))));
+  fill(box, h('div', { class: 'panel' }, head, h('div', { class: 'body', style: 'border-bottom:1px solid var(--line)' }, filters),
+    items.length ? table : h('div', { class: 'empty' }, h('h2', { text: 'No transactions' }), h('p', { text: txState.from || txState.to ? 'None in that date range.' : 'This account has no transactions yet.' })),
+    pager({ offset: page.offset || 0, limit: page.limit || txState.limit, count: items.length, total: null, hasMore: !!page.hasMore && !atCap, limits: [5, 10, 25, 50, 100],
+      onPrev: () => { txState.offset = Math.max(0, txState.offset - txState.limit); loadTransactions(id, box, my); },
+      onNext: () => { txState.offset += txState.limit; loadTransactions(id, box, my); },
+      onLimit: (n) => { txState.limit = n; txState.offset = 0; loadTransactions(id, box, my); } }),
+    atCap ? h('div', { class: 'pager' }, h('span', { text: 'Only the 100 most recent transactions can be paged through.' })) : null));
+}
+
+/* =====================================================================
+   Transfer
+   ===================================================================== */
+function parseAmount(s) {
+  const t = String(s).replace(/[\s$,]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 ? n : null;
+}
+const xfer = { from: '', to: '', amount: '', memo: '' };
+
+function viewTransfer(query) {
+  const my = ++navToken; setTitle('Transfer');
+  if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
+  const qs = new URLSearchParams(query || '');
+  if (qs.get('from')) xfer.from = qs.get('from');
+  if (qs.get('to')) xfer.to = qs.get('to');
+  const root = h('div', { class: 'page' });
+  mount(root);
+  const stage = h('div', { style: 'display:flex;flex-direction:column;gap:22px' });
+  root.append(pageHead('Transfer money', 'Move money between two accounts. Transfers post immediately and cannot be undone here.'), stage);
+
+  const showForm = (problemNode, errs) => {
+    errs = errs || {};
+    const mk = (id, label, value, props, hint) => h('div', { class: 'field' }, h('label', { for: id, text: label }),
+      h('input', Object.assign({ type: 'text', id, value, autocomplete: 'off', 'aria-invalid': errs[id] ? 'true' : null, 'aria-describedby': id + 'Err' }, props)),
+      hint ? h('span', { class: 'hint', text: hint }) : null, h('span', { class: 'err', id: id + 'Err', role: 'alert', text: errs[id] || '' }));
+    const memoCount = h('span', { class: 'hint', id: 'memoCount', text: xfer.memo.length + ' of 30' });
+    const memoIn = mk('memo', 'Memo (optional)', xfer.memo, { maxlength: 60 });
+    memoIn.querySelector('input').addEventListener('input', (e) => { memoCount.textContent = e.target.value.length + ' of 30' + (e.target.value.length > 30 ? ' (too long)' : ''); });
+    memoIn.insertBefore(memoCount, memoIn.querySelector('.err'));
+    const form = h('form', { novalidate: true, onsubmit: (e) => { e.preventDefault(); review(); } },
+      h('div', { class: 'row2' }, mk('from', 'From account', xfer.from, { inputmode: 'numeric', placeholder: '1000123456' }), mk('to', 'To account', xfer.to, { inputmode: 'numeric', placeholder: '1000123457' })),
+      h('div', { class: 'row2', style: 'margin-top:16px' },
+        mk('amount', 'Amount in US dollars', xfer.amount, { inputmode: 'decimal', placeholder: '100.00' }), memoIn),
+      h('div', { style: 'margin-top:18px' }, h('button', { class: 'btn primary', type: 'submit', text: 'Review transfer' })));
+    fill(stage, problemNode, h('div', { class: 'panel' }, h('div', { class: 'body' }, form)));
+    const first = Object.keys(errs)[0];
+    if (first) $('#' + first).focus();
+  };
+  const readForm = () => { xfer.from = $('#from').value.trim(); xfer.to = $('#to').value.trim(); xfer.amount = $('#amount').value.trim(); xfer.memo = $('#memo').value; };
+  const review = async () => {
+    readForm();
+    const errs = {};
+    if (!RE_ACCT.test(xfer.from)) errs.from = 'Enter the 6 to 17 digit ID of the source account.';
+    if (!RE_ACCT.test(xfer.to)) errs.to = 'Enter the 6 to 17 digit ID of the destination account.';
+    if (!errs.from && !errs.to && xfer.from === xfer.to) errs.to = 'The two accounts must be different.';
+    if (parseAmount(xfer.amount) == null) errs.amount = 'Enter an amount above 0 with at most 2 decimals, like 100.00.';
+    if (xfer.memo.length > 30) errs.memo = 'The memo can have at most 30 characters.';
+    if (Object.keys(errs).length) { showForm(null, errs); return; }
+    stage.replaceChildren(loading('Checking both accounts'));
+    const [rf, rt] = await Promise.all([api('GET', '/accounts/' + xfer.from), api('GET', '/accounts/' + xfer.to)]);
+    if (my !== navToken) return;
+    if (!rf.ok || !rt.ok) { showForm(errorBanner(!rf.ok ? rf : rt, 'account lookup')); return; }
+    showReview(rf.data, rt.data);
+  };
+  const showReview = (src, dst) => {
+    const amt = parseAmount(xfer.amount), amount = { amount: amt, currency: 'USD' };
+    const acct = (a) => h('div', null, h('div', { text: sentenceCase(a.type) + ' ' + a.accountNumberMasked }), h('div', { class: 'cellsub', text: 'Customer ' + a.customerId + ' \u00B7 ' + sentenceCase(a.status) + ' \u00B7 available ' + money(a.availableBalance) }));
+    const warn = [];
+    if (src.status !== 'ACTIVE') warn.push('The source account is ' + sentenceCase(src.status).toLowerCase() + '; the bank will refuse this transfer.');
+    if (dst.status !== 'ACTIVE') warn.push('The destination account is ' + sentenceCase(dst.status).toLowerCase() + '; the bank will refuse this transfer.');
+    const si = S.authMode === 'authcode' ? sessionInfo() : null;
+    if (si && si.scopes.length && !si.scopes.includes('transfers:write')) warn.push('You are signed in without the transfers:write scope, so the API will probably refuse this transfer.');
+    if (src.availableBalance && amt > src.availableBalance.amount) warn.push('The amount is more than the ' + money(src.availableBalance) + ' available in the source account.');
+    const send = h('button', { class: 'btn primary', type: 'button', text: 'Send transfer' });
+    const back = h('button', { class: 'btn', type: 'button', onclick: () => showForm(), text: 'Edit' });
+    fill(stage,
+      warn.length ? h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'Check before sending' }), h('ul', null, warn.map((w) => h('li', { text: w })))) : null,
+      h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Review transfer' }), h('div', { class: 'steps' }, 'Step ', h('b', { text: '2' }), ' of 2')),
+        h('div', { class: 'body' }, h('dl', { class: 'kv' },
+          h('dt', { text: 'From' }), h('dd', null, acct(src)), h('dt', { text: 'To' }), h('dd', null, acct(dst)),
+          h('dt', { text: 'Amount' }), h('dd', { style: 'font-size:20px;font-weight:620', text: money(amount) }),
+          h('dt', { text: 'Memo' }), h('dd', { text: dash(xfer.memo) })),
+          h('div', { class: 'inline', style: 'margin-top:20px' }, send, back))));
+    send.addEventListener('click', async () => {
+      send.disabled = true; back.disabled = true; send.textContent = 'Sending';
+      const body = { fromAccountId: xfer.from, toAccountId: xfer.to, amount };
+      if (xfer.memo.trim()) body.memo = xfer.memo.trim();
+      const r = await api('POST', '/transfers', { body });
+      if (my !== navToken) return;
+      if (r.ok) { done(r.data); return; }
+      if (r.network) {
+        stage.replaceChildren(h('div', { class: 'banner warn', role: 'alert' },
+          h('span', { class: 't', text: 'The result of this transfer is unknown.' }),
+          h('span', { text: 'The request was sent but no answer came back, so the transfer may or may not have posted. Do not send it again before checking the transactions of the source account.' }),
+          h('div', { class: 'inline' }, h('a', { class: 'btn', href: '#/accounts/' + xfer.from, text: 'Check source account' }), h('button', { class: 'btn quiet', type: 'button', onclick: () => showForm(), text: 'Back to the form' }))));
+        return;
+      }
+      showForm(errorBanner(r, 'transfer'));
+    });
+  };
+  const done = (t) => {
+    const from = xfer.from, to = xfer.to;
+    Object.assign(xfer, { amount: '', memo: '' });
+    stage.replaceChildren(
+      h('div', { class: 'banner ok', role: 'status' }, h('span', { class: 't', text: 'Transfer completed' }), h('span', null, 'Confirmation ', h('b', { class: 'mono', text: t.transferId }), ' posted on ' + fmtDate(t.postedDate) + '.')),
+      h('div', { class: 'panel' }, h('div', { class: 'body' }, h('dl', { class: 'kv' },
+        h('dt', { text: 'Amount' }), h('dd', { text: money(t.amount) }),
+        h('dt', { text: 'From' }), h('dd', null, h('a', { href: '#/accounts/' + t.fromAccountId, text: t.fromAccountId }), ' now has ' + money(t.fromAccountBalanceAfter)),
+        h('dt', { text: 'To' }), h('dd', null, h('a', { href: '#/accounts/' + t.toAccountId, text: t.toAccountId }), ' now has ' + money(t.toAccountBalanceAfter)),
+        h('dt', { text: 'Memo' }), h('dd', { text: dash(t.memo) })),
+        h('div', { class: 'inline', style: 'margin-top:18px' }, h('a', { class: 'btn primary', href: '#/accounts/' + from, text: 'View source account' }),
+          h('button', { class: 'btn', type: 'button', onclick: () => showForm(), text: 'New transfer' })))));
+    void to;
+  };
+  showForm();
+}
+
+/* =====================================================================
+   Settings
+   ===================================================================== */
+function viewSettings() {
+  ++navToken; setTitle('Settings');
+  const draft = Object.assign({}, S);
+  const sec = Object.assign({}, SECRETS);
+  const result = h('div', { 'aria-live': 'polite' });
+
+  const secretInput = (id, key, label, hint) => {
+    const input = h('input', { type: 'password', id, value: sec[key] || '', autocomplete: 'off', spellcheck: 'false', oninput: (e) => { sec[key] = e.target.value; } });
+    const toggle = h('button', { class: 'btn small', type: 'button', 'aria-controls': id, onclick: () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; toggle.textContent = show ? 'Hide' : 'Show'; } }, 'Show');
+    return h('div', { class: 'field' }, h('label', { for: id, text: label }), h('div', { class: 'inline', style: 'flex-wrap:nowrap' }, h('div', { class: 'grow' }, input), toggle), hint ? h('span', { class: 'hint', text: hint }) : null);
+  };
+  const textInput = (id, key, label, props, hint) => h('div', { class: 'field' }, h('label', { for: id, text: label }),
+    h('input', Object.assign({ type: 'text', id, value: draft[key] || '', autocomplete: 'off', spellcheck: 'false', oninput: (e) => { draft[key] = e.target.value; } }, props)), hint ? h('span', { class: 'hint', text: hint }) : null);
+
+  const authFields = h('div', { style: 'display:flex;flex-direction:column;gap:16px' });
+  const paintAuth = () => {
+    const m = draft.authMode;
+    fill(authFields,
+      m === 'none' ? h('p', { class: 'soft', text: 'Requests are sent without credentials. Use this for an API that is open or protected some other way.' }) : null,
+      m === 'bearer' ? secretInput('bearerToken', 'bearerToken', 'Access token', 'Sent as Authorization: Bearer <token>. Paste a token you already have; it is not refreshed.') : null,
+      m === 'oauth' ? h('div', { style: 'display:flex;flex-direction:column;gap:16px' },
+        textInput('tokenUrl', 'tokenUrl', 'Token URL', { type: 'url', placeholder: 'https://auth.demobank.example/oauth/token' }, 'The OAuth 2.0 token endpoint. The app asks it for a token and renews it when it expires.'),
+        h('div', { class: 'row2' }, textInput('clientId', 'clientId', 'Client ID'), secretInput('clientSecret', 'clientSecret', 'Client secret')),
+        textInput('scope', 'scope', 'Scope', null, 'Separate scopes with spaces (commas are treated as spaces). The canonical API uses customers:read, accounts:read and transfers:write. Leave it empty to ask for the client\u2019s default scopes.'),
+        h('div', { class: 'field' }, h('label', { for: 'clientAuth', text: 'Send client credentials' }),
+          h('select', { id: 'clientAuth', onchange: (e) => { draft.clientAuth = e.target.value; } },
+            h('option', { value: 'basic', selected: draft.clientAuth === 'basic' }, 'In an HTTP Basic header'), h('option', { value: 'body', selected: draft.clientAuth === 'body' }, 'In the request body')))) : null,
+      m === 'authcode' ? h('div', { style: 'display:flex;flex-direction:column;gap:16px' },
+        h('div', { class: 'field' }, h('label', { for: 'redirectUri', text: 'Redirect URI to register on the identity server' }),
+          h('div', { class: 'inline', style: 'flex-wrap:nowrap' }, h('div', { class: 'grow' }, h('input', { type: 'text', id: 'redirectUri', readonly: true, value: redirectUri(), spellcheck: 'false' })), h('button', { class: 'btn small', type: 'button', onclick: () => copyText(redirectUri(), 'Redirect URI') }, 'Copy')),
+          h('span', { class: 'hint', text: 'This is the address of this page, exactly. Register it as a valid redirect URI, and its origin ' + location.origin + ' as a web origin, on a public client with PKCE (S256).' })),
+        location.origin === 'null' || !/^https?:$/.test(location.protocol) ? h('div', { class: 'banner warn' }, h('span', { class: 't', text: 'This page was opened from disk.' }), h('span', { text: 'The identity server cannot send the browser back to a file. Serve this file over http, for example python3 -m http.server, and open it at http://localhost:8000/frontend_webapp.html.' })) : null,
+        textInput('acAuthorizeUrl', 'acAuthorizeUrl', 'Authorization URL', { type: 'url', placeholder: 'https://auth.demobank.example/oauth/authorize' }, 'Where the browser goes to sign in. Keycloak: https://HOST/realms/REALM/protocol/openid-connect/auth'),
+        textInput('acTokenUrl', 'acTokenUrl', 'Token URL', { type: 'url', placeholder: 'https://auth.demobank.example/oauth/token' }, 'This page calls it to swap the code for tokens and to renew them, so it needs CORS. Keycloak: \u2026/protocol/openid-connect/token'),
+        h('div', { class: 'row2' }, textInput('acClientId', 'acClientId', 'Client ID', null, 'A public client: no secret is used or stored.'), textInput('acScope', 'acScope', 'Scope', null, 'Space separated. Include openid to get an ID token with the user\u2019s name. Add offline_access only if your server needs it for refresh tokens.')),
+        textInput('acLogoutUrl', 'acLogoutUrl', 'Logout URL (optional)', { type: 'url', placeholder: 'https://auth.demobank.example/oauth/logout' }, 'If set, Sign out also ends the session on the identity server and returns here. Register this page as a post-logout redirect URI. Keycloak: \u2026/protocol/openid-connect/logout'),
+        textInput('acExtra', 'acExtra', 'Extra authorize parameters (optional)', { placeholder: 'audience=https://api.demobank.example' }, 'Added to the authorization request as a query string, for servers that need an audience or a prompt.'),
+        h('div', { id: 'sessionBox' })) : null,
+      m === 'apikey' ? h('div', { class: 'row2' }, textInput('apiKeyHeader', 'apiKeyHeader', 'Header name', { placeholder: 'X-API-Key' }), secretInput('apiKey', 'apiKey', 'API key')) : null);
+    if (m === 'authcode') paintSession();
+  };
+  const modeSel = h('select', { id: 'authMode', onchange: (e) => { draft.authMode = e.target.value; paintAuth(); } },
+    Object.entries(AUTH_LABEL).map(([v, l]) => h('option', { value: v, selected: draft.authMode === v }, l)));
+
+  const apply = () => {
+    // a different identity server or client means the old sign-in no longer applies
+    if (SESSION && (SESSION.tokenUrl !== String(draft.acTokenUrl).trim() || SESSION.clientId !== String(draft.acClientId).trim())) SESSION = null;
+    S = Object.assign({}, S, draft, { baseUrl: draft.baseUrl.trim(), timeoutSec: Math.min(120, Math.max(1, Number(draft.timeoutSec) || 20)) });
+    SECRETS = Object.assign({}, EMPTY_SECRETS, sec);
+    tokenCache = null; connState = 'unknown';
+    const saved = persistSettings(); renderChip();
+    return saved;
+  };
+  const validate = () => {
+    const errs = [];
+    if (!normalizeBase(draft.baseUrl)) errs.push('Enter a base URL that starts with http:// or https://, for example https://api.demobank.example/v1.');
+    if (draft.authMode === 'oauth' && !draft.tokenUrl.trim()) errs.push('Enter the OAuth token URL.');
+    if (draft.authMode === 'authcode') errs.push(...authcodeConfigErrors(draft));
+    return errs;
+  };
+  const save = (andTest) => {
+    const errs = validate();
+    if (errs.length) { result.replaceChildren(h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'Settings not saved' }), h('ul', null, errs.map((e) => h('li', { text: e }))))); $('#baseUrl').focus(); return; }
+    const saved = apply();
+    if (andTest && S.authMode === 'authcode' && !sessionInfo()) { signIn(); return; }
+    if (saved === false) result.replaceChildren(h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'Could not save on this device' }), h('span', { text: 'This browser blocked local storage (private browsing, or storage turned off). The settings work until you reload.' })));
+    if (!andTest) { if (saved !== false) { result.replaceChildren(); toast(draft.remember && hasSecrets() ? 'Settings and credentials saved on this device' : 'Settings saved'); } return; }
+    runTest();
+  };
+  const showErrors = (title, errs) => result.replaceChildren(h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: title }), h('ul', null, errs.map((e) => h('li', { text: e })))));
+  const signIn = async () => {
+    const errs = validate();
+    if (errs.length) { showErrors('Cannot start sign-in', errs); return; }
+    apply();
+    const r = await startSignIn('#/settings', { autoTest: true });
+    if (!r.ok) showErrors('Cannot start sign-in', r.errors);
+  };
+  const paintSession = () => {
+    const box = $('#sessionBox'); if (!box) return;
+    const info = sessionInfo();
+    if (!info) { fill(box, h('div', { class: 'banner warn' }, h('span', { class: 't', text: 'Not signed in' }), h('span', { text: 'Sign in with a bank user. The roles in that user\u2019s token decide what the API allows.' }), h('div', { class: 'inline' }, h('button', { class: 'btn primary', type: 'button', onclick: signIn }, 'Sign in')))); return; }
+    const mins = Math.max(0, Math.round((info.expiresAt - Date.now()) / 60000));
+    fill(box, h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Signed in' }), h('button', { class: 'btn small', type: 'button', onclick: () => { const nav = signOut(); if (!nav) { toast('Signed out'); paintSession(); } } }, 'Sign out')),
+      h('div', { class: 'body' }, h('dl', { class: 'kv' },
+        h('dt', { text: 'User' }), h('dd', { text: info.name }),
+        h('dt', { text: 'Roles' }), h('dd', null, info.roles.length ? h('span', { class: 'inline' }, info.roles.map((r) => h('span', { class: 'chip role', text: r }))) : h('span', { class: 'soft', text: 'None found in the token (the roles claim may not be added to it)' })),
+        h('dt', { text: 'Scopes' }), h('dd', { class: 'mono', text: info.scopes.length ? info.scopes.join(' ') : '\u2014' }),
+        h('dt', { text: 'Access token' }), h('dd', { text: (info.expiresAt > Date.now() ? 'valid for about ' + mins + (mins === 1 ? ' minute' : ' minutes') : 'expired') + (info.renewable ? ', renewed automatically' : ', cannot be renewed (no refresh token was issued)') }))),
+      h('details', { style: 'border-top:1px solid var(--line)' }, h('summary', { style: 'cursor:pointer;padding:12px 18px;font-weight:600', text: 'Token claims' }),
+        h('div', { class: 'body', style: 'padding-top:0' }, info.opaque ? h('p', { class: 'soft', text: 'The access token is opaque (not a JWT), so there is nothing to show here. The API decides the roles.' }) : [h('p', { class: 'soft', style: 'margin-bottom:8px', text: 'Decoded in the browser to show the roles. The signature is not checked here; the API and gateway do that.' }), h('pre', { class: 'json', style: 'color:var(--ink);background:var(--bg);border-color:var(--line)', text: JSON.stringify(info.claims, null, 2) })]))));
+  };
+  const runTest = async () => {
+    result.replaceChildren(loading('Testing the connection'));
+    const r = await api('GET', '/customers', { query: { limit: 1 } });
+    if (r.ok) {
+      const bits = [h('span', { class: 't', text: 'Connected' }), h('span', null, 'GET /customers answered HTTP ' + r.status + ' in ' + r.call.ms + ' ms' + (r.data && r.data.page && r.data.page.total != null ? ' and reports ' + r.data.page.total + ' customers.' : '.'))];
+      if (S.authMode === 'authcode' && sessionInfo()) bits.push(h('span', { class: 'soft', text: whoLine() }));
+      if (S.authMode === 'oauth' && tokenCache) bits.push(h('span', { class: 'soft', text: 'Token issued for ' + (tokenCache.scope || 'the requested scope') + ', valid for about ' + Math.round(tokenCache.ttl / 60) + ' minutes.' }));
+      result.replaceChildren(h('div', { class: 'banner ok', role: 'status' }, bits));
+    } else if (r.status === 403 && r.problem) {
+      result.replaceChildren(h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'The API is reachable, but this credential cannot list customers.' }), h('span', { text: S.authMode === 'authcode' ? 'The signed-in user\u2019s role or the granted scopes may not allow listing customers. Other screens may still work.' : 'The customers:read scope may be missing. Other screens may still work.' })), errorBanner(r));
+    } else result.replaceChildren(errorBanner(r, 'connection test'));
+  };
+
+  mount(h('div', { class: 'page', style: 'max-width:720px' },
+    pageHead('Settings', 'Where the API lives and how this app signs in. Saved on this device, in this browser only.'),
+    h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Connection' })), h('div', { class: 'body', style: 'display:flex;flex-direction:column;gap:16px' },
+      textInput('baseUrl', 'baseUrl', 'API base URL', { type: 'url', placeholder: 'https://api.demobank.example/v1', inputmode: 'url' }, 'Everything before /customers, including the version. Calls go straight from this browser to this address.'),
+      h('div', { class: 'row2' },
+        h('div', { class: 'field' }, h('label', { for: 'authMode', text: 'Authentication' }), modeSel),
+        textInput('timeoutSec', 'timeoutSec', 'Timeout in seconds', { type: 'number', min: '1', max: '120', inputmode: 'numeric' })))),
+    h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Credentials' })), h('div', { class: 'body' }, authFields,
+      h('label', { class: 'check', style: 'margin-top:18px' }, h('input', { type: 'checkbox', id: 'remember', checked: !!draft.remember, onchange: (e) => { draft.remember = e.target.checked; } }),
+        h('span', null, 'Save credentials on this device', h('span', { class: 'hint', style: 'display:block;color:var(--soft);font-size:12.5px', text: 'Kept in this browser\u2019s local storage after you close it, as plain text (this includes the tokens from signing in, refresh token too). Anyone who can use this browser profile can read them. Turn this off on a shared computer: the credentials then stay in memory only and are gone on reload, and you sign in again.' }))))),
+    h('div', { class: 'inline' },
+      h('button', { class: 'btn primary', type: 'button', onclick: () => save(true), text: 'Save and test connection' }),
+      h('button', { class: 'btn', type: 'button', onclick: () => save(false), text: 'Save' }),
+      h('button', { class: 'btn quiet', type: 'button', onclick: () => {
+        store.del(LS, SETTINGS_KEY); store.del(LS, SECRETS_KEY); store.del(SS, SECRETS_KEY); store.del(SS, RECENT_KEY); store.del(LS, SESSION_KEY); store.del(SS, PKCE_KEY);
+        S = Object.assign({}, DEFAULTS); SECRETS = Object.assign({}, EMPTY_SECRETS); SESSION = null; tokenCache = null; connState = 'unknown'; renderChip(); document.body.classList.add('wire-open'); $('#wireToggle').setAttribute('aria-expanded', 'true'); toast('Saved settings and credentials removed from this device'); viewSettings();
+      }, text: 'Clear saved settings' })),
+    result,
+    h('details', { class: 'panel' }, h('summary', { style: 'cursor:pointer;padding:14px 18px;font-weight:600', text: 'If the connection test fails' }),
+      h('div', { class: 'body', style: 'border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px' },
+        h('p', null, 'This page calls the API directly from your browser, so the API has to allow it. The server (or gateway) must answer the browser\u2019s preflight request and send an Access-Control-Allow-Origin header for this page\u2019s origin, and allow the Authorization and Content-Type request headers.'),
+        h('p', null, 'A page opened from disk has the origin \u201Cnull\u201D. If that is blocked, serve this file from a local web server instead, for example with ', h('span', { class: 'mono', text: 'python3 -m http.server' }), ', and allow that origin on the API.'),
+        h('p', null, 'The token endpoint needs the same CORS settings when you use OAuth. Failed calls are listed under API calls with whatever the browser could see.'),
+        h('p', null, h('b', { text: 'Keycloak, or any OAuth server: ' }), 'this page\u2019s origin is ', h('span', { class: 'mono', text: location.origin }), '. Add exactly that to the client\u2019s Web origins (Keycloak: Clients, your client, Settings; if the field is missing because the client only has Service accounts roles, switch Standard flow on, add the origin, save, and switch it off again, the setting stays), or the browser hides the token response, even an error, and this page can only say it could not reach the endpoint. If the server\u2019s log shows your request arriving, that is the cause. The curl command from API calls does not go through CORS, which is why it can work when this page does not.'),
+        h('p', null, h('b', { text: 'Sign in as a user (authorization code + PKCE): ' }), 'create a public client (client authentication off), switch Standard flow on, require PKCE with S256, add the redirect URI shown above under Valid redirect URIs and this page\u2019s origin under Web origins. To see roles in the app, make sure the access token carries them (Keycloak puts realm roles in realm_access.roles by default). If the sign-in page appears but you come back with an error, the message is shown here and the full exchange is under API calls.'),
+        h('p', null, 'Scopes you ask for must exist on the identity server and be assigned to the client (Keycloak: Client scopes, then the client\u2019s Client scopes tab), or the server answers \u201CInvalid scopes\u201D.')))));
+  paintAuth();
+  if (authNotice) { showErrors('Sign-in failed', [authNotice]); authNotice = null; }
+  if (autoTestPending) { autoTestPending = false; runTest(); }
+}
+
+/* =====================================================================
+   Router
+   ===================================================================== */
+function route() {
+  const hash = location.hash || '';
+  let m;
+  const nav = hash.startsWith('#/customers') ? 'customers' : hash.startsWith('#/accounts') ? 'accounts' : hash.startsWith('#/transfer') ? 'transfer' : hash.startsWith('#/settings') ? 'settings' : (normalizeBase(S.baseUrl) ? 'customers' : 'settings');
+  document.querySelectorAll('#nav a').forEach((a) => { if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if ((m = /^#\/customers\/([^/?]+)$/.exec(hash))) viewCustomer(decodeURIComponent(m[1]));
+  else if (/^#\/customers\/?$/.test(hash)) viewCustomers();
+  else if ((m = /^#\/accounts\/([^/?]+)$/.exec(hash))) viewAccount(decodeURIComponent(m[1]));
+  else if (/^#\/accounts\/?$/.test(hash)) viewAccountLookup();
+  else if ((m = /^#\/transfer(?:\?(.*))?$/.exec(hash))) viewTransfer(m[1]);
+  else if (/^#\/settings\/?$/.test(hash)) viewSettings();
+  else if (normalizeBase(S.baseUrl)) viewCustomers();
+  else viewSettings();
+  const v = view(); v.scrollTop = 0;
+  const h1 = v.querySelector('h1'); if (h1) { h1.setAttribute('tabindex', '-1'); }
+}
+
+$('#conn').addEventListener('click', () => { location.hash = '#/settings'; });
+$('#authBtn').addEventListener('click', () => {
+  if (sessionInfo()) { const nav = signOut(); if (!nav) { toast('Signed out'); route(); } } else beginSignIn();
+});
+$('#wireToggle').addEventListener('click', () => setWire(!document.body.classList.contains('wire-open')));
+$('#wireClose').addEventListener('click', () => setWire(false));
+$('#wireClear').addEventListener('click', () => { calls.length = 0; selectedCall = null; renderWire(); });
+window.addEventListener('hashchange', route);
+
+if (window.matchMedia && window.matchMedia('(max-width: 1180px)').matches) S.wireOpen = false;
+setWire(!!S.wireOpen);
+renderChip(); renderWire();
+(async () => {
+  if (looksLikeCallback()) {
+    mount(loading('Completing sign-in'));
+    const cb = await handleCallback();
+    if (!cb.ok) { authNotice = cb.message; try { history.replaceState(null, '', location.pathname + '#/settings'); } catch (e) { /* keep the hash */ } }
+    else { autoTestPending = !!cb.rec.autoTest; toast('Signed in as ' + (sessionInfo() || { name: 'user' }).name); }
+    renderChip();
+  }
+  route();
+})();
+})();
+</script>
+</body>
+</html>

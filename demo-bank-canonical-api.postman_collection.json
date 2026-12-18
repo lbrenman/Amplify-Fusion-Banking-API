@@ -1,0 +1,4802 @@
+{
+  "info": {
+    "_postman_id": "e00cca6b-b77c-5647-9d90-2ccbb33bc776",
+    "name": "Demo Bank Canonical API",
+    "description": "Canonical REST API of the legacy-to-modern banking demo.\n\nNo environment file needed: edit the **collection variables** (Variables tab) `baseUrl`, `customerId`, `accountId`, `toAccountId` and the OAuth values `authUrl`, `tokenUrl`, `clientId`, `redirectUri`, `scope`.\n\nAuth: OAuth 2.0 **Authorization Code with PKCE (S256)**, configured on the collection (Authorization tab) from the collection variables `authUrl`, `tokenUrl`, `clientId`, `redirectUri` and `scope`. There is no client secret (public client). Before the first run click **Get New Access Token** on the collection's Authorization tab, sign in, then **Use Token**; all requests inherit it. Refresh it the same way when it expires. For an API without security set the collection auth to No Auth.\n\nRun the whole collection with the Collection Runner; the same collection works with the legacy core behind Fusion or the modern core behind Fusion, which is the point of the demo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "oauth2",
+    "oauth2": [
+      {
+        "key": "grant_type",
+        "value": "authorization_code_with_pkce",
+        "type": "string"
+      },
+      {
+        "key": "challengeAlgorithm",
+        "value": "S256",
+        "type": "string"
+      },
+      {
+        "key": "authUrl",
+        "value": "{{authUrl}}",
+        "type": "string"
+      },
+      {
+        "key": "accessTokenUrl",
+        "value": "{{tokenUrl}}",
+        "type": "string"
+      },
+      {
+        "key": "clientId",
+        "value": "{{clientId}}",
+        "type": "string"
+      },
+      {
+        "key": "redirect_uri",
+        "value": "{{redirectUri}}",
+        "type": "string"
+      },
+      {
+        "key": "scope",
+        "value": "{{scope}}",
+        "type": "string"
+      },
+      {
+        "key": "client_authentication",
+        "value": "body",
+        "type": "string"
+      },
+      {
+        "key": "useBrowser",
+        "value": true,
+        "type": "boolean"
+      },
+      {
+        "key": "tokenName",
+        "value": "Demo Bank API token",
+        "type": "string"
+      },
+      {
+        "key": "addTokenTo",
+        "value": "header",
+        "type": "string"
+      },
+      {
+        "key": "headerPrefix",
+        "value": "Bearer",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Every error response, on every request, must be a well-formed problem (see problem.schema.json).",
+          "if (pm.response.code >= 400) {",
+          "  const STATUS_FOR = { VALIDATION_ERROR: 400, INVALID_AMOUNT: 422, ACCOUNT_NOT_FOUND: 404, CUSTOMER_NOT_FOUND: 404,",
+          "    INSUFFICIENT_FUNDS: 422, ACCOUNT_RESTRICTED: 422, UNAUTHORIZED: 401, FORBIDDEN: 403, RATE_LIMITED: 429,",
+          "    BACKEND_ERROR: 502, BACKEND_UNAVAILABLE: 503 };",
+          "  pm.test('Error body is a valid problem+json', function () {",
+          "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/problem+json');",
+          "    const p = pm.response.json();",
+          "    pm.expect(p).to.include.keys('type', 'title', 'status', 'errorCode');",
+          "    pm.expect(p.status).to.equal(pm.response.code);",
+          "    pm.expect(STATUS_FOR).to.have.property(p.errorCode);",
+          "    pm.expect(STATUS_FOR[p.errorCode]).to.equal(p.status);",
+          "    pm.expect(p).to.not.have.property('RespCode');",
+          "    if (p.errors !== undefined) {",
+          "      pm.expect(p.errors).to.be.an('array');",
+          "      p.errors.forEach(function (e) {",
+          "        pm.expect(typeof e.field).to.equal('string');",
+          "        pm.expect(typeof e.message).to.equal('string');",
+          "      });",
+          "    }",
+          "  });",
+          "  pm.test('Error body leaks no backend details or personal data', function () {",
+          "    const txt = pm.response.text();",
+          "    pm.expect(/<soap|<env:|faultcode|faultstring|wsse|RespCode|RespMsg|CurrBalCents|AvailBalCents|AcctNum|CustId/i.test(txt), 'legacy/SOAP detail in error body').to.be.false;",
+          "    pm.expect(/\\b\\d{3}-\\d{2}-\\d{4}\\b/.test(txt), 'SSN-like value in error body').to.be.false;",
+          "    pm.expect(/Exception|stack ?trace|\\bat [\\w.$]+\\([^)]*:\\d+\\)/i.test(txt), 'stack trace in error body').to.be.false;",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081/v1",
+      "type": "string",
+      "description": "Gateway (or stand-in) base URL including /v1, no trailing slash."
+    },
+    {
+      "key": "customerId",
+      "value": "C1001",
+      "type": "string",
+      "description": "Seed customer Maria Gonzalez."
+    },
+    {
+      "key": "accountId",
+      "value": "1000123456",
+      "type": "string",
+      "description": "Seed checking account (current 2543.12, available 2493.12 on a fresh seed)."
+    },
+    {
+      "key": "toAccountId",
+      "value": "1000123457",
+      "type": "string",
+      "description": "Destination account for the transfer requests (must differ from accountId)."
+    },
+    {
+      "key": "authUrl",
+      "value": "http://localhost:8081/oauth/authorize",
+      "type": "string",
+      "description": "OAuth2 authorization endpoint (opens in the browser)."
+    },
+    {
+      "key": "tokenUrl",
+      "value": "http://localhost:8081/oauth/token",
+      "type": "string",
+      "description": "OAuth2 token endpoint."
+    },
+    {
+      "key": "clientId",
+      "value": "demo-client",
+      "type": "string",
+      "description": "Public client id registered for the authorization code + PKCE flow."
+    },
+    {
+      "key": "redirectUri",
+      "value": "https://oauth.pstmn.io/v1/callback",
+      "type": "string",
+      "description": "Callback URL. Must be registered as an allowed redirect URI for the client. This is Postman's hosted callback (used with 'Authorize using browser')."
+    },
+    {
+      "key": "scope",
+      "value": "customers:read accounts:read transfers:write",
+      "type": "string",
+      "description": "Space-separated scopes requested."
+    },
+    {
+      "key": "limitedScopeToken",
+      "value": "",
+      "type": "string",
+      "description": "Optional. An access token obtained with ONLY accounts:read (no customers:read, no transfers:write). Enables the 403 scope tests; they are skipped while empty."
+    },
+    {
+      "key": "backendFailure",
+      "value": "off",
+      "type": "string",
+      "description": "Opt-in backend failure tests: off | unavailable (core stopped, expect 503) | fault (core answers with an error, expect 502)."
+    },
+    {
+      "key": "rateLimitMaxCalls",
+      "value": "0",
+      "type": "string",
+      "description": "Opt-in 429 test: 0 = skipped. Set above the gateway's rate limit (e.g. 200) and use the Collection Runner."
+    }
+  ],
+  "item": [
+    {
+      "name": "Customers",
+      "item": [
+        {
+          "id": "e4ca3464-a249-566b-b96f-eca089a552cb",
+          "name": "List customers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Page of customers', function () {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.items).to.be.an('array');",
+                  "  pm.expect(b.page).to.include.keys('limit', 'offset', 'hasMore');",
+                  "  pm.expect(b.items.length).to.be.at.most(b.page.limit);",
+                  "  b.items.forEach(c => pm.expect(c.taxIdMasked || '***').to.match(/^\\*{3}-\\*{2}-/));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers?limit=5&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Needs scope `customers:read`. Returns personal data of many people: do not expose this operation to the AI agent."
+          }
+        },
+        {
+          "id": "7fddab09-d233-5299-ad0a-31f8f0deae31",
+          "name": "Get customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Customer matches path and tax id is masked', function () {",
+                  "  const c = pm.response.json();",
+                  "  pm.expect(c.customerId).to.equal(pm.collectionVariables.get('customerId'));",
+                  "  pm.expect(c).to.include.keys('firstName', 'lastName');",
+                  "  if (c.taxIdMasked) pm.expect(c.taxIdMasked).to.match(/^\\*{3}-\\*{2}-\\d{4}$/);",
+                  "  if (c.dateOfBirth) pm.expect(isDate(c.dateOfBirth)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "Needs scope `customers:read`."
+          }
+        },
+        {
+          "id": "838e13f0-7e3b-57c5-8422-0f9fa5390e99",
+          "name": "List customer accounts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Accounts belong to the customer', function () {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.items).to.be.an('array').that.is.not.empty;",
+                  "  b.items.forEach(a => {",
+                  "    pm.expect(a.customerId).to.equal(pm.collectionVariables.get('customerId'));",
+                  "    pm.expect(a.type).to.be.oneOf(['CHECKING', 'SAVINGS']);",
+                  "    pm.expect(a.status).to.be.oneOf(['ACTIVE', 'CLOSED', 'FROZEN']);",
+                  "    pm.expect(isMoney(a.currentBalance) && isMoney(a.availableBalance)).to.be.true;",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers/{{customerId}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers",
+                "{{customerId}}",
+                "accounts"
+              ]
+            },
+            "description": "Needs scope `accounts:read`."
+          }
+        }
+      ],
+      "id": "076d4f90-ffd8-557d-8060-063d77094a43"
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "id": "64b8933b-baa3-5aa8-852e-59b8224c0d9c",
+          "name": "Get account",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Account', function () {",
+                  "  const a = pm.response.json();",
+                  "  pm.expect(a.accountId).to.equal(pm.collectionVariables.get('accountId'));",
+                  "  pm.expect(a.accountNumberMasked).to.match(/\\d{4}$/);",
+                  "  pm.expect(isMoney(a.currentBalance) && isMoney(a.availableBalance)).to.be.true;",
+                  "  pm.expect(a.status).to.be.oneOf(['ACTIVE', 'CLOSED', 'FROZEN']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}"
+              ]
+            },
+            "description": "Needs scope `accounts:read`."
+          }
+        },
+        {
+          "id": "86a2207a-cf09-5231-8803-76eba29e8f9e",
+          "name": "Get account balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Balance (decimal money, ISO date)', function () {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.accountId).to.equal(pm.collectionVariables.get('accountId'));",
+                  "  pm.expect(isMoney(b.currentBalance) && isMoney(b.availableBalance)).to.be.true;",
+                  "  pm.expect(isDate(b.asOfDate)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "Needs scope `accounts:read`. This is the tool behind \"what is my balance?\"."
+          }
+        }
+      ],
+      "id": "7a8835a1-b586-5a6a-9f93-abd13e819ad9"
+    },
+    {
+      "name": "Transactions",
+      "item": [
+        {
+          "id": "aa2d1342-ebf1-52f7-926e-2ea08251d6b4",
+          "name": "List transactions (last 5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and JSON', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "",
+                  "const isMoney = m => m && typeof m.amount === 'number' && /^[A-Z]{3}$/.test(m.currency) &&",
+                  "                     Math.abs(m.amount * 100 - Math.round(m.amount * 100)) < 1e-6;",
+                  "const isDate = s => /^\\d{4}-\\d{2}-\\d{2}$/.test(s);",
+                  "pm.test('Newest first, signed amounts, running balance', function () {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.items).to.be.an('array');",
+                  "  pm.expect(b.items.length).to.be.at.most(5);",
+                  "  b.items.forEach(t => {",
+                  "    pm.expect(isDate(t.postedDate)).to.be.true;",
+                  "    pm.expect(t.direction).to.be.oneOf(['DEBIT', 'CREDIT']);",
+                  "    pm.expect(isMoney(t.amount) && isMoney(t.balanceAfter)).to.be.true;",
+                  "    pm.expect(t.direction === 'DEBIT' ? t.amount.amount < 0 : t.amount.amount > 0).to.be.true;",
+                  "  });",
+                  "  for (let i = 1; i < b.items.length; i++) pm.expect(b.items[i - 1].postedDate >= b.items[i].postedDate).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=5&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-01-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Needs scope `accounts:read`. `from` and `to` (YYYY-MM-DD) are disabled; tick them to filter. Only the 100 most recent transactions are reachable (offset + limit <= 100)."
+          }
+        }
+      ],
+      "id": "17c146cd-6a1f-5bd5-a8ad-8b6817418adf"
+    },
+    {
+      "name": "Transfers",
+      "item": [
+        {
+          "id": "a02b2dad-1a06-52d5-b808-0ee36f699cc9",
+          "name": "Create transfer (moves 1.00 USD)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 and JSON', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+                  "});",
+                  "pm.test('Transfer completed', function () {",
+                  "  const t = pm.response.json();",
+                  "  pm.expect(t.status).to.equal('COMPLETED');",
+                  "  pm.expect(t.fromAccountId).to.equal(pm.collectionVariables.get('accountId'));",
+                  "  pm.expect(t.toAccountId).to.equal(pm.collectionVariables.get('toAccountId'));",
+                  "  pm.expect(t.amount).to.eql({ amount: 1, currency: 'USD' });",
+                  "  pm.expect(t.transferId).to.be.a('string').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers"
+              ]
+            },
+            "description": "Needs scope `transfers:write`. **Changes balances and is not idempotent: do not re-send blindly.** Reset the legacy mock with `POST /admin/reset` before a demo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "id": "6e7a3f2c-de97-54f3-aec9-70c84d86a247"
+    },
+    {
+      "name": "Error cases",
+      "description": "Each request provokes one documented error and checks status and errorCode; every error body is also checked for problem+json shape and for backend/personal-data leaks. Subfolders run in order; the first and last requests prove that no failed transfer changed a balance. Hard-coded ids (1999999999, 1000345679, C9999) rely on the default seed.",
+      "item": [
+        {
+          "id": "0ffbd337-b543-57f4-b0dd-a628b201a273",
+          "name": "Setup: remember balances before the error cases",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Balance remembered', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.collectionVariables.set('_snapFrom', JSON.stringify({ c: b.currentBalance.amount, a: b.availableBalance.amount }));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "Stores the balance in the hidden collection variable `_snapFrom` for the matching Verify request."
+          }
+        },
+        {
+          "id": "7c758fb4-8578-5cb2-97cf-a4ec46c79566",
+          "name": "Setup: remember destination balance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Balance remembered', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const b = pm.response.json();",
+                  "  pm.collectionVariables.set('_snapTo', JSON.stringify({ c: b.currentBalance.amount, a: b.availableBalance.amount }));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{toAccountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{toAccountId}}",
+                "balance"
+              ]
+            },
+            "description": "Stores the balance in the hidden collection variable `_snapTo` for the matching Verify request."
+          }
+        },
+        {
+          "name": "Not found (404)",
+          "item": [
+            {
+              "id": "33a2fb6e-0363-5df3-9279-d78d9f0415bd",
+              "name": "404 account: get unknown account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/1999999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "1999999999"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "a3eb14e9-c1de-53f8-9e08-2b38731d24b2",
+              "name": "404 account: balance of unknown account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/1999999999/balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "1999999999",
+                    "balance"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "445f96a2-b213-59be-b5e2-8c1ca1fc009f",
+              "name": "404 account: transactions of unknown account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/1999999999/transactions?limit=5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "1999999999",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "5"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "9b69a50a-cace-5478-98a8-ec442a04e03e",
+              "name": "404 account: smallest valid id (6 digits) not in use",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/100000",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "100000"
+                  ]
+                },
+                "description": "Valid format, no such account: must be 404, not 400."
+              }
+            },
+            {
+              "id": "d001a206-7b26-5f77-9c43-90621dff4a52",
+              "name": "404 account: longest valid id (17 digits) not in use",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/99999999999999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "99999999999999999"
+                  ]
+                },
+                "description": "Valid format, no such account: must be 404, not 400."
+              }
+            },
+            {
+              "id": "5c6a4dea-6af3-5c09-8b86-633bd52f197d",
+              "name": "404 customer: get unknown customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"CUSTOMER_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/C9999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "C9999"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "a4d25bda-2563-5d61-98a6-ef2797e39cb3",
+              "name": "404 customer: accounts of unknown customer",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"CUSTOMER_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/C9999/accounts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "C9999",
+                    "accounts"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "ac2e7b2b-5207-55ea-99ed-62c8156a25ff",
+              "name": "404 customer: smallest valid id (C + 4 digits) not in use",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"CUSTOMER_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/C0000",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "C0000"
+                  ]
+                },
+                "description": "Valid format, no such customer: must be 404, not 400."
+              }
+            },
+            {
+              "id": "a0eb0748-7021-5227-a284-aa5cd40fec04",
+              "name": "404 transfer: unknown source account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"1999999999\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "b488085a-1930-5425-ab53-f10b31360410",
+              "name": "404 transfer: unknown destination account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"1999999999\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "6bc1d054-4639-53c7-9851-5b945792ee18",
+              "name": "404 transfer: unknown account beats insufficient funds",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[404, \"ACCOUNT_NOT_FOUND\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Check order of the core: account existence (14) comes before funds (51).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"1999999999\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 99999999.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "id": "b3f5be5d-acb5-5ad7-9e41-f8bf67bb8fa6"
+        },
+        {
+          "name": "Validation: path and query (400)",
+          "item": [
+            {
+              "id": "d53d0783-ad3c-5a0e-ab45-984440592df8",
+              "name": "400 customer id: lower-case prefix (c1001)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"customerId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('customerId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/c1001",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "c1001"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "2eac28cc-5474-5e7d-ac7c-cf73beb3f606",
+              "name": "400 customer id: no prefix (1001)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"customerId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('customerId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/1001",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "1001"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "2e91021e-32af-55e6-a4ca-58d6f6820a05",
+              "name": "400 customer id: too few digits (C123)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"customerId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('customerId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/C123",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "C123"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "1ee4ff78-dc79-556b-9ea3-5bc5a095aeef",
+              "name": "400 customer id: injection attempt on accounts",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"customerId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('customerId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers/C1001'%20OR%20'1'='1/accounts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers",
+                    "C1001'%20OR%20'1'='1",
+                    "accounts"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "ef77585f-5a97-5d66-a448-b53a9a3b05e8",
+              "name": "400 account id: too short (5 digits)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"accountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('accountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/12345",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "12345"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "28dba230-e8f0-5198-865b-36fcba2760cf",
+              "name": "400 account id: too long (18 digits)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"accountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('accountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/123456789012345678",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "123456789012345678"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "089bffdd-0d47-55a3-9f99-6adafce29c1b",
+              "name": "400 account id: letters",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"accountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('accountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/ABCDEF1234",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "ABCDEF1234"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "baf09f7e-dabc-57e1-99dd-04a83aaae0f6",
+              "name": "400 account id: injection attempt on balance",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"accountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('accountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/1000123456'%20OR%20'1'='1/balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "1000123456'%20OR%20'1'='1",
+                    "balance"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "83fd294e-3772-5ee7-a2f0-20b57b0730f5",
+              "name": "400 account id: negative number on transactions",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"accountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('accountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/-1000123456/transactions",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "-1000123456",
+                    "transactions"
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "8c44412d-fd6a-567a-8a29-c9c406f605a6",
+              "name": "400 limit: zero (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=0",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "0"
+                    }
+                  ]
+                },
+                "description": "limit must be 1..100."
+              }
+            },
+            {
+              "id": "d6738195-9033-51c5-a65e-04eff7ccf6a0",
+              "name": "400 limit: 101 (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=101",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "101"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "f41bf283-82a6-572a-9564-83143deb126b",
+              "name": "400 limit: negative (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=-1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "-1"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "52b22fc0-5288-527b-b9be-1dc34c408341",
+              "name": "400 limit: not a number (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=abc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "abc"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "86fa9a7a-0f17-5774-9e8a-86d804823368",
+              "name": "400 limit: decimal (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=2.5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "2.5"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "9097d799-e22c-54ca-b1c1-3a1637b2823f",
+              "name": "400 limit: empty value (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": ""
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "4e5491ea-33ef-59e6-8650-dec451097057",
+              "name": "400 limit: absurdly large (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=99999999999999999999",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "99999999999999999999"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "49d6eea4-f39e-5a2c-8abe-471545c72ebd",
+              "name": "400 offset: negative (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"offset\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('offset');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?offset=-1",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "offset",
+                      "value": "-1"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "c14abd14-e8f3-5148-a98d-fdeeb2d1ab82",
+              "name": "400 offset: not a number (transactions)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"offset\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('offset');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?offset=abc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "offset",
+                      "value": "abc"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "68975da9-7666-554f-bb6f-c5660fa94ea0",
+              "name": "400 paging beyond the 100 most recent (offset 60 + limit 50)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=50&offset=60",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "50"
+                    },
+                    {
+                      "key": "offset",
+                      "value": "60"
+                    }
+                  ]
+                },
+                "description": "offset + limit must not exceed 100."
+              }
+            },
+            {
+              "id": "bea67d76-0ae4-5210-9263-163f17b9f23a",
+              "name": "400 paging beyond the 100 most recent (offset 100 + limit 1)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?limit=1&offset=100",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "1"
+                    },
+                    {
+                      "key": "offset",
+                      "value": "100"
+                    }
+                  ]
+                },
+                "description": "Boundary: 101 is one too many."
+              }
+            },
+            {
+              "id": "f14c1e48-19ad-58a1-9728-5613eb5b73f2",
+              "name": "400 from: legacy date format (20261205)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"from\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('from');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?from=20261205",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "20261205"
+                    }
+                  ]
+                },
+                "description": "The legacy YYYYMMDD format must not leak into the canonical API."
+              }
+            },
+            {
+              "id": "6442fc0f-67e0-5235-a772-2a6c690d6a08",
+              "name": "400 from: month 13",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"from\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('from');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?from=2026-13-45",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "from",
+                      "value": "2026-13-45"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "64f5aaa0-1eb6-5bf3-9a09-78faeb851c09",
+              "name": "400 to: not a date",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"to\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('to');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/transactions?to=yesterday",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "transactions"
+                  ],
+                  "query": [
+                    {
+                      "key": "to",
+                      "value": "yesterday"
+                    }
+                  ]
+                },
+                "description": ""
+              }
+            },
+            {
+              "id": "4281a746-792a-545e-b88e-119f6dda61b6",
+              "name": "400 limit: zero (customers)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers?limit=0",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "0"
+                    }
+                  ]
+                },
+                "description": "Needs scope customers:read."
+              }
+            },
+            {
+              "id": "da26b9a1-c447-59e6-aa5e-3a6eed589b95",
+              "name": "400 limit: 101 (customers)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"limit\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('limit');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers?limit=101",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "101"
+                    }
+                  ]
+                },
+                "description": "Needs scope customers:read. The legacy core would return every customer without a row limit: the API must reject, not pass it on."
+              }
+            },
+            {
+              "id": "da4593b7-b92e-5522-9666-0b7ffa237249",
+              "name": "400 offset: negative (customers)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"offset\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('offset');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/customers?offset=-5",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "customers"
+                  ],
+                  "query": [
+                    {
+                      "key": "offset",
+                      "value": "-5"
+                    }
+                  ]
+                },
+                "description": "Needs scope customers:read."
+              }
+            }
+          ],
+          "id": "4c3e61ad-2229-54c2-8b50-6ae76cd4edbf"
+        },
+        {
+          "name": "Validation: transfer body (400)",
+          "item": [
+            {
+              "id": "62cbd696-fb4d-570b-b645-7a0a506aac56",
+              "name": "400 transfer: empty body",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "febd6686-bd7a-5f20-b703-95c308693594",
+              "name": "400 transfer: malformed JSON",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": ",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ba64da13-f5df-5280-908b-c34185936464",
+              "name": "400 transfer: body is an array",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "[]",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "d855fe6c-8060-53f5-a699-11cd62c7587e",
+              "name": "400 transfer: body is an empty object",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "4ff2ce47-cc54-5ff2-a075-ea588a1a6f16",
+              "name": "400 transfer: missing fromAccountId",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"fromAccountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('fromAccountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ab62f51b-077a-525b-a8b2-4425e0e1fe12",
+              "name": "400 transfer: missing toAccountId",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"toAccountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('toAccountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "f3268417-8e02-56da-829c-8bb09f23fe88",
+              "name": "400 transfer: missing amount",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"amount\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('amount');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "7697cccb-5afa-5296-84d7-9392f59465bc",
+              "name": "400 transfer: malformed toAccountId",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"toAccountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('toAccountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"abc\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "f72ed6f7-2c3a-5c3c-b7fe-702d9fb374bb",
+              "name": "400 transfer: fromAccountId is a number, not a string",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"fromAccountId\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('fromAccountId');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": 1000123456, \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": 1.00, \"currency\": \"USD\" } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "fe8c6c68-3d44-5fd3-9ad3-70574800ec4b",
+              "name": "400 transfer: amount is a bare number (not a money object)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"amount\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('amount');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": 10.00 }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "add0134e-7564-533d-98be-01eef0cc0832",
+              "name": "400 transfer: amount is a string",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"amount\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('amount');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": \"10.00\" }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "3c9a4c17-7317-50bf-98ef-0a49e348f28c",
+              "name": "400 transfer: amount.amount is a string",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"amount\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('amount');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": \"10.00\", \"currency\": \"USD\" } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "72bb1036-0bb9-5818-889b-156beb5ecf2d",
+              "name": "400 transfer: amount.amount is null",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"amount\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('amount');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": null, \"currency\": \"USD\" } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "e59ef5ae-0cd0-5c57-89ec-de2dfcb91d9e",
+              "name": "400 transfer: currency missing",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"currency\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('currency');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": 1.00 } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "3ff6fd77-abcb-5086-ac85-acceef32b6e7",
+              "name": "400 transfer: currency in lower case (usd)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"currency\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('currency');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"usd\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "04be2bbe-a578-50a7-9908-c4048e2dca45",
+              "name": "400 transfer: currency has two letters",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"currency\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('currency');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"US\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "0c85d48b-19d4-5f27-9f03-385f0212d3e9",
+              "name": "400 transfer: memo longer than 30 characters",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"memo\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('memo');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "The legacy core would silently truncate it. The canonical API must reject it instead.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"This memo is definitely longer than thirty characters\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "288547de-078e-5e3c-b845-82d4cd9da183",
+              "name": "400 transfer: memo is a number",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});",
+                      "pm.test('Field errors (when given) name \"memo\"', function () {",
+                      "  const p = pm.response.json();",
+                      "  if (Array.isArray(p.errors) && p.errors.length) pm.expect(p.errors.map(e => e.field).join(' ')).to.include('memo');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": 1.00, \"currency\": \"USD\" }, \"memo\": 12345 }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "c79d007d-56da-5661-b558-f2c45bf4b702",
+              "name": "400 transfer: unknown top-level property",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "additionalProperties is false.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\",\n  \"RespCode\": \"00\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "7967e5c8-4ab1-58af-a936-3a5d49eff39a",
+              "name": "400 transfer: unknown property inside amount",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": 1.00, \"currency\": \"USD\", \"cents\": 100 } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "7dff39e9-0c5d-50ba-8090-b4037fe11e26",
+              "name": "400 transfer: same source and destination account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Legacy RespCode 12 mapped to 400.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{accountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "fe084df4-51fe-5334-a7ec-0357bb218206",
+              "name": "400 transfer: same account beats frozen account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Check order of the core: same account (12) comes before frozen (62). Relies on the seed data (C1003's savings account 1000345679 is frozen).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"1000345679\",\n  \"toAccountId\": \"1000345679\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "id": "55fe4688-81d9-5590-b333-150dc9f99d3c"
+        },
+        {
+          "name": "Amount rules (400 or 422)",
+          "item": [
+            {
+              "id": "e8fe12cf-7b4f-58da-8853-979a7a7e8bc5",
+              "name": "Amount: zero",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "The contract allows 400 VALIDATION_ERROR (rejected by the API layer) or 422 INVALID_AMOUNT (rejected by the core, RespCode 13).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "83244c0b-a98f-5798-b0e6-2ec2f09b9103",
+              "name": "Amount: negative",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "A negative amount would reverse the transfer. Either layer may reject it.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": -5.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "ed1fbcb2-fe67-5cb7-8f2b-5c81f698e4a6",
+              "name": "Amount: three decimal places (10.001)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "At most 2 decimals. Must not be rounded silently.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 10.001,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "bc29d78c-b244-5358-9e0b-b42654805fde",
+              "name": "Amount: less than one cent (0.001)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Would become 0 cents in the legacy core.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 0.001,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "2e55913d-7b66-50cd-ba48-b0407abbde03",
+              "name": "Amount: absurdly large (1e30)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"], [422, \"INSUFFICIENT_FUNDS\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Must not overflow into a wrong cent value. Rejected as invalid or as insufficient funds.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{ \"fromAccountId\": \"{{accountId}}\", \"toAccountId\": \"{{toAccountId}}\", \"amount\": { \"amount\": 1e30, \"currency\": \"USD\" } }",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "25c76256-b280-5781-b28b-592e0d8acf96",
+              "name": "Amount: currency other than USD (EUR)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[400, \"VALIDATION_ERROR\"], [422, \"INVALID_AMOUNT\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "The contract does not pin this down, but the core only holds USD: silently moving 1.00 EUR as USD would be wrong. Adjust if your flows decide otherwise.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"EUR\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "id": "e49b12b2-241a-5866-8cba-07e3b314d7ae"
+        },
+        {
+          "name": "Business rules (422)",
+          "item": [
+            {
+              "id": "f46c8d9a-e005-503f-bc45-254af292a631",
+              "name": "422 insufficient funds: far above the balance",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"INSUFFICIENT_FUNDS\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Legacy RespCode 51 mapped to 422. Nothing is moved.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 99999999.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "a0a4d368-b6db-5eab-be18-c21857aeb33c",
+              "name": "422 insufficient funds: between available and current balance",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"INSUFFICIENT_FUNDS\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "The funds check uses the AVAILABLE balance, not the current one. On a fresh seed account 1000123456 has current 2543.12 and available 2493.12, so 2500.00 must be refused. Only valid while accountId is 1000123456 and the seed is untouched.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 2500.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "68268c68-70c7-5865-a847-c2ab873546ed",
+              "name": "422 insufficient funds: one cent above the available balance",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"INSUFFICIENT_FUNDS\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Boundary: available is 2493.12 on a fresh seed. Only valid while accountId is 1000123456 and the seed is untouched.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 2493.13,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "0a9a3c50-29d8-5f1a-aece-f60471fa3451",
+              "name": "422 restricted: transfer from a frozen account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"ACCOUNT_RESTRICTED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Legacy RespCode 62 mapped to 422. Relies on the seed data (C1003's savings account 1000345679 is frozen).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"1000345679\",\n  \"toAccountId\": \"{{accountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "290be07a-e78f-5a40-bbc8-c2c76760cec3",
+              "name": "422 restricted: transfer to a frozen account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"ACCOUNT_RESTRICTED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Both accounts must be active. Relies on the seed data (C1003's savings account 1000345679 is frozen).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"1000345679\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "19b9c17d-19e7-5e58-99c3-e03bd7748868",
+              "name": "422 restricted beats insufficient funds (frozen account, amount above its balance)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[422, \"ACCOUNT_RESTRICTED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "Check order of the core: frozen (62) comes before funds (51). Same HTTP status, so the errorCode tells them apart. Relies on the seed data (C1003's savings account 1000345679 is frozen).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"1000345679\",\n  \"toAccountId\": \"{{accountId}}\",\n  \"amount\": {\n    \"amount\": 5000.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "id": "7c2e8d60-6564-5429-b382-6603c4e1294c"
+        },
+        {
+          "name": "Authentication (401, secured deployments only)",
+          "item": [
+            {
+              "id": "e651aa15-b33d-5441-9321-f3f68622d1e3",
+              "name": "401 no token (secured deployments only)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[401, \"UNAUTHORIZED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "balance"
+                  ]
+                },
+                "description": "Sends no Authorization header (request-level No Auth overrides the collection token). Passes only when the gateway enforces OAuth; against an unsecured API it returns 200 and fails.",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "id": "a1991c8c-7a9e-5f6b-86b9-179837756a85",
+              "name": "401 no token on transfer (secured deployments only)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[401, \"UNAUTHORIZED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "transfers"
+                  ]
+                },
+                "description": "The write operation must be protected as well. Nothing is moved.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "id": "662941e5-e816-5ac2-be85-b3097017e1e5",
+              "name": "401 invalid token (secured deployments only)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "// Deliberately bogus credential, set in a script so it is not stored in an auth field (Postman's secret scanner flags those).",
+                      "pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + ['not', 'a', 'real', 'token'].join('.') });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[401, \"UNAUTHORIZED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "balance"
+                  ]
+                },
+                "description": "Sends a made-up Bearer token (set by a pre-request script, not stored in the file).",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            },
+            {
+              "id": "883145ac-93e8-5aee-86e1-e5cb1b0c857c",
+              "name": "401 wrong scheme: Basic instead of Bearer (secured deployments only)",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.request.headers.upsert({ key: 'Authorization', value: 'Basic ' + ['bm90', 'YXNlY3JldA=='].join('') });"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const allowed = [[401, \"UNAUTHORIZED\"]];",
+                      "pm.test('Status/errorCode is one of ' + JSON.stringify(allowed), function () {",
+                      "  const p = pm.response.json();",
+                      "  pm.expect(allowed.some(a => a[0] === pm.response.code && a[1] === p.errorCode)).to.be.true;",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "accounts",
+                    "{{accountId}}",
+                    "balance"
+                  ]
+                },
+                "description": "Sends an Authorization header with the wrong scheme (set by a pre-request script).",
+                "auth": {
+                  "type": "noauth"
+                }
+              }
+            }
+          ],
+          "id": "0e97b1ed-1a82-5088-a1f3-5675c57d91b6"
+        },
+        {
+          "id": "27112121-0a12-5f30-87e0-492afc9d14b7",
+          "name": "Verify: source balance unchanged by all failed transfers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const before = pm.collectionVariables.get('_snapFrom');",
+                  "if (!before) {",
+                  "  pm.test.skip('Skipped: run the Setup request of this folder first');",
+                  "} else {",
+                  "  pm.test('Balance equals the one remembered before the error cases', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const b = pm.response.json(), s = JSON.parse(before);",
+                  "    pm.expect(b.currentBalance.amount).to.equal(s.c);",
+                  "    pm.expect(b.availableBalance.amount).to.equal(s.a);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "A failed transfer must never move money. Compares with the balance remembered by the Setup request."
+          }
+        },
+        {
+          "id": "4d5abb87-58ef-5e49-8031-9039f2a8f785",
+          "name": "Verify: destination balance unchanged by all failed transfers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const before = pm.collectionVariables.get('_snapTo');",
+                  "if (!before) {",
+                  "  pm.test.skip('Skipped: run the Setup request of this folder first');",
+                  "} else {",
+                  "  pm.test('Balance equals the one remembered before the error cases', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const b = pm.response.json(), s = JSON.parse(before);",
+                  "    pm.expect(b.currentBalance.amount).to.equal(s.c);",
+                  "    pm.expect(b.availableBalance.amount).to.equal(s.a);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{toAccountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{toAccountId}}",
+                "balance"
+              ]
+            },
+            "description": "A failed transfer must never move money. Compares with the balance remembered by the Setup request."
+          }
+        }
+      ],
+      "id": "abfb2bcb-7842-59c7-a6f7-c5af888bed20"
+    },
+    {
+      "name": "Gateway and backend failures (opt-in)",
+      "description": "Tests that need something outside the collection: a second token, a stopped backend, or a burst of calls. Each one is reported as skipped until its variable is set. Run this folder last: the rate-limit test can lock you out for the length of the limit window.",
+      "item": [
+        {
+          "id": "ddd80b00-4a21-550b-9bcf-5d915ea8c3d7",
+          "name": "403 listCustomers with a token lacking customers:read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('limitedScopeToken')) {",
+                  "  pm.test.skip('Skipped: set limitedScopeToken (a token with only accounts:read) to run this test');",
+                  "} else {",
+                  "  pm.test('403 FORBIDDEN for a token without the required scope', function () {",
+                  "    pm.expect(pm.response.code).to.equal(403);",
+                  "    pm.expect(pm.response.json().errorCode).to.equal('FORBIDDEN');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/customers?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "Set `limitedScopeToken` to a token obtained with scope `accounts:read` only. This is the case of an AI agent client calling an operation it must not have.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{limitedScopeToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "3fc202d0-38b7-5b31-9030-93e05bcfefab",
+          "name": "403 createTransfer with a token lacking transfers:write",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('limitedScopeToken')) {",
+                  "  pm.test.skip('Skipped: set limitedScopeToken (a token with only accounts:read) to run this test');",
+                  "} else {",
+                  "  pm.test('403 FORBIDDEN for a token without the required scope', function () {",
+                  "    pm.expect(pm.response.code).to.equal(403);",
+                  "    pm.expect(pm.response.json().errorCode).to.equal('FORBIDDEN');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers"
+              ]
+            },
+            "description": "Same token as above. Nothing is moved.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{limitedScopeToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "55d66e2b-5d2f-58c5-90ad-2e51595d2894",
+          "name": "429 rate limit exceeded",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const max = Number(pm.collectionVariables.get('rateLimitMaxCalls') || 0);",
+                  "if (max < 1) {",
+                  "  pm.test.skip('Skipped: set rateLimitMaxCalls above the gateway limit and run in the Collection Runner');",
+                  "} else {",
+                  "  const n = Number(pm.collectionVariables.get('rateLimitCalls') || 0) + 1;",
+                  "  if (pm.response.code === 429) {",
+                  "    pm.collectionVariables.unset('rateLimitCalls');",
+                  "    pm.test('429 RATE_LIMITED after ' + n + ' calls', function () {",
+                  "      pm.expect(pm.response.json().errorCode).to.equal('RATE_LIMITED');",
+                  "    });",
+                  "  } else if (n < max) {",
+                  "    pm.collectionVariables.set('rateLimitCalls', String(n));",
+                  "    if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(pm.info.requestName); }",
+                  "    else { postman.setNextRequest(pm.info.requestName); }",
+                  "  } else {",
+                  "    pm.collectionVariables.unset('rateLimitCalls');",
+                  "    pm.test('A 429 arrives within ' + max + ' calls', function () {",
+                  "      pm.expect(pm.response.code).to.equal(429);",
+                  "    });",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "Set `rateLimitMaxCalls` above the gateway's limit (for example 200) and run this request in the Collection Runner: it repeats itself until the first 429 (the gateway's rate limit) or gives up after that many calls."
+          }
+        },
+        {
+          "id": "547bc0a1-fb43-52e0-add5-a9f2ace95dd2",
+          "name": "503/502 backend failure on a read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mode = pm.collectionVariables.get('backendFailure') || 'off';",
+                  "if (mode === 'off') {",
+                  "  pm.test.skip('Skipped: set backendFailure to unavailable or fault to run this test');",
+                  "} else {",
+                  "  const exp = mode === 'unavailable' ? [503, 'BACKEND_UNAVAILABLE'] : [502, 'BACKEND_ERROR'];",
+                  "  pm.test('Backend ' + mode + ' gives ' + exp[0] + ' ' + exp[1], function () {",
+                  "    pm.expect(pm.response.code).to.equal(exp[0]);",
+                  "    pm.expect(pm.response.json().errorCode).to.equal(exp[1]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "balance"
+              ]
+            },
+            "description": "`backendFailure=unavailable`: stop the legacy core, expect 503 BACKEND_UNAVAILABLE. `backendFailure=fault`: make the core answer with an error (e.g. wrong WS-Security password in the Fusion connection), expect 502 BACKEND_ERROR. Reset to `off` afterwards."
+          }
+        },
+        {
+          "id": "629ed75f-9a42-5423-9f8e-a2fc9ab2e11f",
+          "name": "503/502 backend failure on a transfer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const mode = pm.collectionVariables.get('backendFailure') || 'off';",
+                  "if (mode === 'off') {",
+                  "  pm.test.skip('Skipped: set backendFailure to unavailable or fault to run this test');",
+                  "} else {",
+                  "  const exp = mode === 'unavailable' ? [503, 'BACKEND_UNAVAILABLE'] : [502, 'BACKEND_ERROR'];",
+                  "  pm.test('Backend ' + mode + ' gives ' + exp[0] + ' ' + exp[1], function () {",
+                  "    pm.expect(pm.response.code).to.equal(exp[0]);",
+                  "    pm.expect(pm.response.json().errorCode).to.equal(exp[1]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers"
+              ]
+            },
+            "description": "Same modes as the read test. The core has no idempotency key: after a failure the transfer may or may not have been posted, so never retry it automatically. Check the balance before re-sending.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": \"{{accountId}}\",\n  \"toAccountId\": \"{{toAccountId}}\",\n  \"amount\": {\n    \"amount\": 1.0,\n    \"currency\": \"USD\"\n  },\n  \"memo\": \"Postman test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "id": "9c98e801-77e9-52d5-953f-980e924b9985"
+    }
+  ]
+}

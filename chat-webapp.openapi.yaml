@@ -1,0 +1,28 @@
+openapi: 3.0.1
+info:
+  title: Bank assistant chat web app
+  version: 1.0.0
+  description: Serves the single-page MCP chat demo (mcp_chat_webapp.html).
+servers:
+  - url: https://api.demobank.example
+    description: Placeholder, replace with your published URL
+paths:
+  /mcp-client:
+    get:
+      operationId: getMcpClient
+      summary: Get the MCP client web app
+      description: Returns mcp_chat_webapp.html as a complete HTML page.
+      responses:
+        '200':
+          description: The chat web app.
+          content:
+            text/html:
+              schema:
+                type: string
+              example: <!doctype html><html lang="en"><head><title>Bank assistant, MCP demo</title></head><body>...</body></html>
+        '404':
+          description: The page is not available.
+          content:
+            text/plain:
+              schema:
+                type: string
