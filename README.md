@@ -36,11 +36,15 @@ Features
 * mcp_chat_webapp.html - MCP Client Web app HTML
 * README.md - This file
 
-## MCP Server Sample Prompts
+## MCP Server
 
-Log in as *bankadmin*
+Log in as *bankadmin* to access all tools
 
-### Prompts 1-6: the headline chain, maths and reading the data
+Can use model Anthroic/claude-haiku-5-5
+
+### Sample Prompts
+
+#### Prompts 1-6: the headline chain, maths and reading the data
 
 These six stay on one customer, Maria Gonzalez (C1001), and show the model chaining calls and checking its own arithmetic.
 
@@ -53,7 +57,7 @@ These six stay on one customer, Maria Gonzalez (C1001), and show the model chain
 | 5 | Break down Maria's October card purchases into groceries, dining, fuel and other. | list\_account\_transactions with from and to | Groceries $329.96 (4 purchases), dining $80.93 (2), fuel $148.57 (3), other $309.73; card purchases total $869.19. The model categorises the merchant names itself. |
 | 6 | Do Maria's transfers between checking and savings line up on both sides? | list\_account\_transactions on both accounts | The Nov 19 transfer of $200.00 matches. On Oct 31 checking shows $1,796.84 sent to savings, while savings shows $1,248.23 sent to checking, so they do not match. This is a quirk of the demo data; try it before presenting it as a finding. |
 
-### Prompts 7-9: many calls, no hand-holding
+#### Prompts 7-9: many calls, no hand-holding
 
 These three make the model plan a loop of calls across many customers and do the analysis itself.
 
@@ -65,7 +69,7 @@ These three make the model plan a loop of calls across many customers and do the
 
 Prompt 8 puts about 29 entries in the AI Gateway audit trail; prompt 9 sends contact details through the gateway's redaction.
 
-### Prompts 10-15: staff lookups and knowing its limits
+#### Prompts 10-15: staff lookups and knowing its limits
 
 These six show how staff actually work (an account number first, an ambiguous name) and where the assistant must be honest about what it cannot see or do.
 
