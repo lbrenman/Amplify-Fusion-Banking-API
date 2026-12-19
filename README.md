@@ -28,7 +28,8 @@ Features
 ## Files
 
 * LegacyBankModernization.zip - Fusion project export
-* openapi.yaml - Fusion API OpenAPI spec
+* openapi.yaml - Fusion API OpenAPI spec for main API
+* canonical-insights-api.fusion.openapi.yaml - Fusion API OpenAPI spec for extra insights API based on LLM
 * demo-bank-canonical-api.postman_collection.json - Postman collection
 * mapping-by-method.md - Mapping doc to map data from backend SOAP calls
 * frontend_webapp.html - Web app for Fusion API

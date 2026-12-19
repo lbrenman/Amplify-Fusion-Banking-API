@@ -245,6 +245,8 @@ pre.json { margin: 0; padding: 10px 12px; background: var(--wire-raise); border:
 .who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--soft); }
 .who b { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
 .chip.role { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.chip.cat { color: var(--ink); background: var(--bg); }
+.ai-text { font-size: 15.5px; line-height: 1.5; margin: 0 0 8px; max-width: 70ch; }
 @media (max-width: 760px) { .who { display: none !important; } }
 @media (hover: none) {
   tbody tr:hover { background: transparent; }
@@ -330,6 +332,12 @@ pre.json { margin: 0; padding: 10px 12px; background: var(--wire-raise); border:
   table.txn td:nth-child(3) { grid-area: 2 / 2; color: var(--soft); font-size: 13px; }
   table.txn td:nth-child(5) { grid-area: 2 / 3; color: var(--soft); font-size: 13px; }
   table.txn td:nth-child(5)::before { content: "Balance "; }
+  table.aitxn tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+  table.aitxn td:nth-child(2) { grid-area: 1 / 1 / 2 / 3; font-weight: 600; }
+  table.aitxn td:nth-child(2) .cellsub { font-weight: 400; }
+  table.aitxn td:nth-child(4) { grid-area: 1 / 3; font-weight: 600; }
+  table.aitxn td:nth-child(1) { grid-area: 2 / 1; color: var(--soft); font-size: 13px; }
+  table.aitxn td:nth-child(3) { grid-area: 2 / 2 / 3 / 4; }
 
   /* API calls: a full-screen sheet above the tab bar */
   .wire { width: 100%; box-shadow: none; padding-bottom: env(safe-area-inset-bottom); }
@@ -488,6 +496,8 @@ const DEFAULTS = {
   timeoutSec: 20,
   remember: true,
   wireOpen: true,
+  insights: false,         // show the AI insights panel on account pages (a separate API, own address, same credentials)
+  insightsBaseUrl: '',     // e.g. https://insights.demobank.example/insights/v1 (everything before /accounts)
 };
 let S = Object.assign({}, DEFAULTS, store.get(LS, SETTINGS_KEY) || {});
 const EMPTY_SECRETS = { bearerToken: '', clientSecret: '', apiKey: '' };
@@ -554,8 +564,8 @@ function record(call) {
   renderChip();
   return call;
 }
-function displayPath(url) {
-  const base = normalizeBase(S.baseUrl);
+function displayPath(url, baseRaw) {
+  const base = normalizeBase(baseRaw || S.baseUrl);
   return base && url.startsWith(base) ? url.slice(base.length) || '/' : url;
 }
 
@@ -573,7 +583,10 @@ async function fetchWithTimeout(url, init) {
 function utf8Btoa(s) { return btoa(unescape(encodeURIComponent(s))); }
 
 // The scope list as the OAuth spec wants it: tokens separated by single spaces. Commas (a common slip: "a:read, b:read") become spaces.
-function scopeParam() { return String(S.scope || '').split(/[\s,]+/).filter(Boolean).join(' '); }
+const INSIGHTS_SCOPE = 'insights:read';
+// Adds insights:read to a non-empty scope list while AI insights is on (an empty list means the client's default scopes and stays empty).
+function withInsightsScope(list, s) { const t = list.split(' ').filter(Boolean); if (s.insights && t.length && !t.includes(INSIGHTS_SCOPE)) t.push(INSIGHTS_SCOPE); return t.join(' '); }
+function scopeParam() { return withInsightsScope(String(S.scope || '').split(/[\s,]+/).filter(Boolean).join(' '), S); }
 async function fetchToken() {
   if (!S.tokenUrl.trim() || !S.clientId.trim() || !SECRETS.clientSecret) throw new AuthProblem('OAuth needs a token URL, client ID and client secret. Add them in Settings.');
   const body = new URLSearchParams({ grant_type: 'client_credentials' });
@@ -649,7 +662,7 @@ function sessionInfo() {
 const whoLine = () => { const i = sessionInfo(); return i ? 'Signed in as ' + i.name + (i.roles.length ? ' with the roles ' + i.roles.join(', ') : ' (no roles found in the token)') + '.' : ''; };
 function endSession() { SESSION = null; persistSession(); renderChip(); }
 const validUrl = (u) => { try { const x = new URL(String(u || '').trim()); return x.protocol === 'http:' || x.protocol === 'https:'; } catch (e) { return false; } };
-const acScopeParam = (s) => String((s || S).acScope || '').split(/[\s,]+/).filter(Boolean).join(' ');
+const acScopeParam = (s) => withInsightsScope(String((s || S).acScope || '').split(/[\s,]+/).filter(Boolean).join(' '), s || S);
 function authcodeConfigErrors(c) {
   const errs = [];
   if (location.origin === 'null' || !/^https?:$/.test(location.protocol)) errs.push('Sign-in needs this page to be served over http or https, not opened from disk. Serve it from a local web server, for example python3 -m http.server, and open it at http://localhost:PORT/.');
@@ -812,8 +825,8 @@ async function authHeaders() {
 
 /* Returns { ok, status, data, problem, call } or { ok:false, notConfigured | authError | network } */
 async function api(method, path, opts) {
-  const { query, body, retry401 = true } = opts || {};
-  const base = normalizeBase(S.baseUrl);
+  const { query, body, retry401 = true, base: baseOverride } = opts || {};
+  const base = normalizeBase(baseOverride || S.baseUrl);
   if (!base) return { ok: false, notConfigured: true };
   const url = new URL(base + path);
   if (query) for (const [k, v] of Object.entries(query)) if (v !== '' && v != null) url.searchParams.set(k, String(v));
@@ -822,7 +835,7 @@ async function api(method, path, opts) {
   const headers = Object.assign({ Accept: 'application/json' }, auth.headers);
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const call = {
-    method, url: url.toString(), display: displayPath(url.toString()), authKind: auth.kind, kind: 'api',
+    method, url: url.toString(), display: displayPath(url.toString(), base), authKind: auth.kind, kind: 'api',
     authHeaderName: auth.kind === 'apikey' ? (S.apiKeyHeader || 'X-API-Key') : 'Authorization',
     reqHeaders: redactHeaders(headers, auth.kind), reqBody: body,
   };
@@ -1129,9 +1142,9 @@ async function viewAccount(id) {
   const my = ++navToken; setTitle('Account ' + id);
   if (!normalizeBase(S.baseUrl)) return mount(notConfigured());
   if (txState.acct !== id) Object.assign(txState, { acct: id, limit: 10, offset: 0, from: '', to: '' });
-  const top = h('div'), txBox = h('div');
-  mount(h('div', { class: 'page' }, pageHead('Account ' + id, null, h('a', { class: 'btn', href: '#/accounts', text: 'Find another account' })), top, txBox));
-  top.style.cssText = txBox.style.cssText = 'display:flex;flex-direction:column;gap:22px';
+  const top = h('div'), txBox = h('div'), aiBox = h('div');
+  mount(h('div', { class: 'page' }, pageHead('Account ' + id, null, h('a', { class: 'btn', href: '#/accounts', text: 'Find another account' })), top, txBox, aiBox));
+  top.style.cssText = txBox.style.cssText = aiBox.style.cssText = 'display:flex;flex-direction:column;gap:22px';
   if (!RE_ACCT.test(id)) { top.replaceChildren(h('div', { class: 'banner err', role: 'alert' }, h('span', { class: 't', text: 'That is not an account ID.' }), h('span', { text: 'Account IDs are 6 to 17 digits.' }))); return; }
   top.replaceChildren(loading('Loading account'));
   const r = await api('GET', '/accounts/' + id);
@@ -1167,6 +1180,7 @@ async function viewAccount(id) {
         h('div', { class: 'figure' }, h('div', { class: 'k', text: 'Current balance' }), figCur, noteAsOf),
         h('div', { class: 'figure' }, h('div', { class: 'k', text: 'Available to spend or transfer' }), figAvail, noteAvail))));
   loadTransactions(id, txBox, my);
+  if (S.insights) renderInsights(id, aiBox, my);
 }
 
 async function loadTransactions(id, box, my) {
@@ -1197,6 +1211,62 @@ async function loadTransactions(id, box, my) {
       onNext: () => { txState.offset += txState.limit; loadTransactions(id, box, my); },
       onLimit: (n) => { txState.limit = n; txState.offset = 0; loadTransactions(id, box, my); } }),
     atCap ? h('div', { class: 'pager' }, h('span', { text: 'Only the 100 most recent transactions can be paged through.' })) : null));
+}
+
+/* =====================================================================
+   AI insights (optional): a separate Insights API with its own address, called with the same credentials
+   ===================================================================== */
+const aiState = { limit: 10 };
+const noInsightsAddress = () => h('div', { class: 'body' }, h('div', { class: 'banner warn', role: 'alert' }, h('span', { class: 't', text: 'No Insights API address is set.' }),
+  h('span', null, h('a', { href: '#/settings', text: 'Open settings' }), ' to add it, or turn AI insights off.')));
+const categoryChip = (t) => (t.category && t.category !== 'UNKNOWN' ? h('span', { class: 'chip cat', text: sentenceCase(t.category) }) : h('span', { class: 'soft', text: 'Unlabelled' }));
+function briefNode(d) {
+  const b = d.basedOn || {};
+  const n = b.transactionCount || 0;
+  const based = n ? 'Based on the latest ' + n + (n === 1 ? ' transaction' : ' transactions') + (b.from && b.to ? ', ' + (b.from === b.to ? fmtDate(b.to) : fmtDate(b.from) + ' to ' + fmtDate(b.to)) : '') + '.' : 'This account has no transactions yet.';
+  return h('div', { class: 'body' },
+    d.brief ? h('p', { class: 'ai-text', text: d.brief })
+      : h('p', { class: 'soft', text: d.enrichmentStatus === 'UNAVAILABLE' ? 'No summary is available right now: the AI service did not return a usable text. The transactions are not affected.' : 'Nothing to summarise.' }),
+    h('div', { class: 'cellsub', text: based }));
+}
+function enrichedNode(d) {
+  const items = d.items || [];
+  const unavailable = d.enrichmentStatus === 'UNAVAILABLE';
+  return h('div', null,
+    unavailable ? h('div', { class: 'body' }, h('div', { class: 'banner warn', role: 'status' }, h('span', { class: 't', text: 'AI labels are not available right now.' }),
+      h('span', { text: 'The transactions below come from the bank\u2019s records and are correct; they just have no category.' }))) : null,
+    items.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'cards aitxn' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'Date' }), h('th', { scope: 'col', text: 'Merchant' }), h('th', { scope: 'col', text: 'Category' }), h('th', { scope: 'col', class: 'num', text: 'Amount' }))),
+      h('tbody', null, items.map((t) => h('tr', null,
+        h('td', { class: 'nw', text: fmtDate(t.postedDate) }),
+        h('td', null, h('div', { text: dash(t.merchantName || t.description) }), t.merchantName && t.description ? h('div', { class: 'cellsub mono', text: t.description }) : null),
+        h('td', null, categoryChip(t)),
+        h('td', { class: 'num ' + (t.amount && t.amount.amount < 0 ? 'neg' : 'pos'), text: (t.amount && t.amount.amount > 0 ? '+' : '') + money(t.amount) })))))) :
+      h('div', { class: 'empty' }, h('p', { text: 'This account has no transactions yet.' })),
+    h('div', { class: 'body' }, h('span', { class: 'cellsub', text: 'Categories, and merchant names the bank did not supply, are AI suggestions. Amounts and dates come from the bank\u2019s records.' })));
+}
+async function runInsight(kind, id, slot, my, btn) {
+  if (!normalizeBase(S.insightsBaseUrl)) { slot.replaceChildren(noInsightsAddress()); return; }
+  btn.disabled = true;
+  slot.replaceChildren(h('div', { class: 'loading' }, h('span', { class: 'spin' }), kind === 'brief' ? 'Writing the brief' : 'Labelling transactions'));
+  const r = await api('GET', '/accounts/' + id + (kind === 'brief' ? '/activity-brief' : '/enriched-transactions'), { base: S.insightsBaseUrl, query: { limit: aiState.limit } });
+  btn.disabled = false;
+  if (my !== navToken) return;
+  if (!r.ok) { slot.replaceChildren(h('div', { class: 'body' }, errorBanner(r, 'insights'))); return; }
+  slot.replaceChildren(kind === 'brief' ? briefNode(r.data) : enrichedNode(r.data));
+}
+function renderInsights(id, box, my) {
+  const briefSlot = h('div', { id: 'aiBriefOut', 'aria-live': 'polite' }), txSlot = h('div', { id: 'aiTxOut', 'aria-live': 'polite' });
+  const sel = h('select', { id: 'aiLimit', style: 'width:auto', onchange: (e) => { aiState.limit = Number(e.target.value); } }, [5, 10, 20].map((n) => h('option', { value: n, selected: n === aiState.limit }, String(n))));
+  const bTx = h('button', { class: 'btn primary small', type: 'button', id: 'aiEnrich', onclick: () => runInsight('transactions', id, txSlot, my, bTx) }, 'Enrich transactions');
+  const bBr = h('button', { class: 'btn small', type: 'button', id: 'aiBriefBtn', onclick: () => runInsight('brief', id, briefSlot, my, bBr) }, 'Activity brief');
+  box.replaceChildren(h('div', { class: 'panel' },
+    h('header', null, h('div', { class: 'inline', style: 'align-items:center' }, h('h2', { text: 'AI insights' }), h('span', { class: 'chip role', text: 'AI suggestions' })),
+      h('div', { class: 'inline', style: 'align-items:center' }, h('label', { for: 'aiLimit', style: 'margin:0;font-weight:400', text: 'Latest' }), sel, h('span', { class: 'soft', text: 'transactions' }))),
+    h('div', { class: 'body', style: 'display:flex;flex-direction:column;gap:14px;border-bottom:1px solid var(--line)' },
+      h('p', { class: 'soft', text: 'A language model suggests a merchant name and a category for each transaction and writes a short brief. Amounts, dates and balances always come from the bank\u2019s records, and the brief never contains numbers.' }),
+      h('div', { class: 'inline' }, bTx, bBr)),
+    briefSlot, txSlot));
 }
 
 /* =====================================================================
@@ -1367,6 +1437,7 @@ function viewSettings() {
   const validate = () => {
     const errs = [];
     if (!normalizeBase(draft.baseUrl)) errs.push('Enter a base URL that starts with http:// or https://, for example https://api.demobank.example/v1.');
+    if (draft.insights && !normalizeBase(draft.insightsBaseUrl)) errs.push('Enter the Insights API base URL (it starts with http:// or https://), or turn off AI insights.');
     if (draft.authMode === 'oauth' && !draft.tokenUrl.trim()) errs.push('Enter the OAuth token URL.');
     if (draft.authMode === 'authcode') errs.push(...authcodeConfigErrors(draft));
     return errs;
@@ -1422,6 +1493,10 @@ function viewSettings() {
       h('div', { class: 'row2' },
         h('div', { class: 'field' }, h('label', { for: 'authMode', text: 'Authentication' }), modeSel),
         textInput('timeoutSec', 'timeoutSec', 'Timeout in seconds', { type: 'number', min: '1', max: '120', inputmode: 'numeric' })))),
+    h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'AI insights (optional)' })), h('div', { class: 'body', style: 'display:flex;flex-direction:column;gap:16px' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'insights', checked: !!draft.insights, onchange: (e) => { draft.insights = e.target.checked; } }),
+        h('span', null, 'Show AI insights on account pages', h('span', { class: 'hint', style: 'display:block;color:var(--soft);font-size:12.5px', text: 'Adds a panel to each account page with transactions labelled with a merchant name and category, and a short activity brief. The labels are AI suggestions. The calls use the same authentication as above, and the scope ' + INSIGHTS_SCOPE + ' is added to the token request.' }))),
+      textInput('insightsBaseUrl', 'insightsBaseUrl', 'Insights API base URL', { type: 'url', placeholder: 'https://insights.demobank.example/insights/v1', inputmode: 'url' }, 'The Insights API has its own address: everything before /accounts, including the version. If you sign in as a user, sign in again after turning this on so the token carries the new scope.'))),
     h('div', { class: 'panel' }, h('header', null, h('h2', { text: 'Credentials' })), h('div', { class: 'body' }, authFields,
       h('label', { class: 'check', style: 'margin-top:18px' }, h('input', { type: 'checkbox', id: 'remember', checked: !!draft.remember, onchange: (e) => { draft.remember = e.target.checked; } }),
         h('span', null, 'Save credentials on this device', h('span', { class: 'hint', style: 'display:block;color:var(--soft);font-size:12.5px', text: 'Kept in this browser\u2019s local storage after you close it, as plain text (this includes the tokens from signing in, refresh token too). Anyone who can use this browser profile can read them. Turn this off on a shared computer: the credentials then stay in memory only and are gone on reload, and you sign in again.' }))))),
