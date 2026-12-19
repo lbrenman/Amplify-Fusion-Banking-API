@@ -1,6 +1,6 @@
 # Fusion Bank API Notes
 
-Example of an Amplify Fusion API and MCP Server for modernization of a [SOAP Bank backend](https://github.com/lbrenman/nodejs-bank-mock-backend). Intended as a demonstration of the value of Axway Amplify for helping to modernize legacy platforms without a rip-and-replace.
+Example of an Amplify Fusion API and MCP Server for modernization of a [SOAP Bank backend](https://github.com/lbrenman/nodejs-bank-mock-backend). Intended as a demonstration of the value of Axway Amplify for helping to modernize legacy platforms without a rip-and-replace. APIs handle mapping and authorization and optionally use AI for data enrichment. MCP Server leverages the same services used by the APIs.
 
 Currently implements the following methods
   * GET /customers
@@ -20,10 +20,11 @@ Features
   * Sample web app for the API
   * Sample chat web app for the MCP Server
 * Uses Keycloak OAuth 2 Authcode + PKCE for determing role (realm role) and customerId (attribute) from the JWT token
-  * Can also use API Key Authorization with Cross Ref lookup table for mapping key to user/admin. This can be used for MCP clients and for when you need a service account role
+  * Can also use API Key Authorization with Cross Ref lookup table for mapping key to user/admin. This can be used for MCP clients that don'e support OAuth2 and for when you need a service account role
 * Uses *bankadmin* and *bankcustomer* keycloak realm roles for authorization
   * Currently not using scopes as described in the mapping doc
 * Implements 90% of the mapping doc
+* Insights API with some lightweight AI enhanced methods to demonstrate bow easy it is to add AI to your Fusion flows
 
 ## Files
 
