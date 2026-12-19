@@ -54,6 +54,10 @@ Fusion parses the jwt token and extracts the role and customerId to autorize the
 ![image](images/oauth2-user-1.png)
 ![image](images/oauth2-user-2.png)
 
+The included Fusion project uses Keycloak but you can use any OAuth2 provider. If you don't have access to keycloak you can spin up a tenant quickly in GitHub Codespace or any hosting service using [this repo](https://github.com/lbrenman/keycloak-dev-codespace).
+
+You will need to create a Fusion IDP and Governance rule that corresponds to your OAuth2 provider and configure the Fusion APIs and MCP servers to leverage them.
+
 ## Front End Web App
 
 A sample web app that exercise the Fusion APIs
