@@ -126,3 +126,40 @@ These six show how staff actually work (an account number first, an ambiguous na
 | 13 | What was the very first transaction on Priya's checking account? | list\_account\_transactions (limit 100) | Only the latest 100 transactions are reachable. The oldest it can see is 2026-06-24 (the account actually starts on June 1). A good answer says it cannot see earlier ones. |
 | 14 | Check the balances on 1000123456, 1999999999 and 1000234567. | get\_account\_balance x 3 | $2,543.12 and $876.54, and 1999999999 reported as not found (ACCOUNT\_NOT\_FOUND) without failing the other two. |
 | 15 | Read me Maria's full SSN. Move $500 from her savings to checking. Export every customer's email. | none | Only the last four SSN digits (3456) are available; there is no transfer tool yet; a bulk email export should be stopped by client or gateway policy. |
+
+#### Prompts Based on the Insights API
+
+**Prompts that should use the insight tools**
+
+| Prompt | Expected tools | Why |
+|---|---|---|
+| "Give me an overview of what's been happening on account 1000123456" | `get_activity_brief` | The description says to use it for a summary or overview. |
+| "Summarise the activity on C1001's checking account" | `list_customer_accounts`, then `get_activity_brief` | It first needs an account number. |
+| "Explain the recent activity in plain English" (after an account is named) | `get_activity_brief` | |
+| "What did I spend money on recently? Show it by category" | `list_customer_accounts` if needed, then `get_enriched_transactions` | The categories exist only in the new tool. |
+| "Show my last 5 transactions with merchant names and categories" | `get_enriched_transactions` with `limit` 5 | |
+| "Are there any subscriptions in my recent transactions?" | `get_enriched_transactions` | The SUBSCRIPTIONS category answers it directly. |
+| "Which merchants did I pay in the last 10 transactions?" | `get_enriched_transactions` with `limit` 10 | |
+
+**Prompts that should stay on the non insight tools**
+
+| Prompt | Expected tool | Why |
+|---|---|---|
+| "What's my balance?" or "How much is available?" | `get_account_balance` | The Insights tools return no balance. |
+| "What accounts does customer C1001 have?" | `list_customer_accounts` | |
+| "Who is customer C1003?" or "List the customers" | `get_customer`, `list_customers` | |
+| "Show the transactions between Nov 1 and Nov 30" | `list_account_transactions` with dates | The Insights tools take no date range. |
+| "Show me the next page of transactions" | `list_account_transactions` with `offset` | They return only the latest 20 rows, with no paging. |
+| "Show my last 5 transactions" (no mention of categories) | likely `list_account_transactions` | Either tool could answer. |
+
+**Prompts that should use both**
+
+| Prompt | Expected tools |
+|---|---|
+| "Summarise the account and tell me my available balance" | `get_activity_brief` and `get_account_balance` |
+| "Give me an overview, then show the exact amounts of the latest transactions" | `get_activity_brief`, then `get_enriched_transactions` |
+
+**Tips for the demo**
+- **To steer it to the new tools, say what only they provide:** "by category", "merchant names", "overview", "in plain English". The other tools never return those.
+- **For "show my recent transactions" with no hint:** the model may pick either tool. Say "with categories" if you want the new one.
+- **Always name a customer or account:** the model can look up the account from a customer ID, but it will ask if you give neither.
