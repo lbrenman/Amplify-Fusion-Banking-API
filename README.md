@@ -2,6 +2,8 @@
 
 Example of an Amplify Fusion API and MCP Server for modernization of a [SOAP Bank backend](https://github.com/lbrenman/nodejs-bank-mock-backend). Intended as a demonstration of the value of Axway Amplify for helping to modernize legacy platforms without a rip-and-replace. APIs handle mapping and authorization and optionally use AI for data enrichment. MCP Server leverages the same services used by the APIs.
 
+![image](images/architecture.png)
+
 Currently implements the following methods
   * GET /customers
   * GET /customers/{customerId}
