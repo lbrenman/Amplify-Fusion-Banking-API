@@ -27,6 +27,7 @@ Features
   * Currently not using scopes as described in the mapping doc
 * Implements 90% of the mapping doc
 * Insights API with some lightweight AI enhanced methods to demonstrate bow easy it is to add AI to your Fusion flows
+  * Insights API leverages Athropic LLM
 
 ## Files
 
@@ -40,11 +41,46 @@ Features
 * mcp_chat_webapp.html - MCP Client Web app HTML
 * README.md - This file
 
+## Authentication/Authorization
+
+The APIs and MCP Server use the same authentication, OAuth2 Authcode + PKCE with Realm Roles *bankadmin* and *bankcustomer* assigned to users. Also, *bankcustomer* users should have a *customerId* attribute with their customer Id populated and available in the jwt token.
+
+Fusion, together with the OAuth2 server authenticate the user using Authcode + PKCE if a valid clientId is provided and a valid user logs in.
+
+Fusion parses the jwt token and extracts the role and customerId to autorize the user's operations.
+
+![image](images/oauth2-pkce-client-1.png)
+![image](images/oauth2-pkce-client-2.png)
+![image](images/oauth2-user-1.png)
+![image](images/oauth2-user-2.png)
+
+## Front End Web App
+
+A sample web app that exercise the Fusion APIs
+
+![image](images/frontend-web-app-1.png)
+![image](images/frontend-web-app-2.png)
+![image](images/frontend-web-app-3.png)
+
 ## MCP Server
 
-Log in as *bankadmin* to access all tools
+Uses same services that the API leverages and hence the same authorization rules. Log in as *bankadmin* to access all tools. a *bankcusotmer* role can only access their own account
 
-Can use model Anthroic/claude-haiku-5-5
+* list_account_transactions
+* list_customer_accounts
+* get_customer
+* get_account
+* list_customers
+* get_account_balance
+
+The MCP Server can be tested from any mcp client such as Postman,
+
+### MCP Client Web App
+
+A sample MCP Client chat web app is inlcuded for demonstration purposes. It enables a user to interact with the MCP Client leveraging an LLM that the user configures in the app.
+
+![image](images/mcpclient-chat-web-app-1.png)
+![image](images/mcpclient-chat-web-app-2.png)
 
 ### Sample Prompts
 
