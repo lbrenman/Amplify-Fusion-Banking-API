@@ -1,0 +1,1012 @@
+{
+  "info": {
+    "name": "Demo Bank Insights API",
+    "description": "Postman collection for the Insights API (AI-enhanced): `enriched-transactions` and `activity-brief`. Generated from the contract. Uses collection variables only: no environment file.\n\n**Set up (Variables tab of the collection):**\n1. `baseUrl`: the address of the Insights API, everything before `/accounts` (for example `https://HOST/insights/v1`).\n2. Authentication, one of: **A** paste a token into `accessToken`; **B** fill `tokenUrl`, `clientId`, `clientSecret` (and `scope`, default `insights:read`): the collection fetches and renews a client-credentials token before each request when needed. Put secrets in the *Current value* column so they are not synced.\n3. Optional: `accountId`, `limit`, `briefLimit`. Set `expectDemoSeed` to `false` if the data is not the demo seed.\n\nIf a request fails with 401 and you use option B, open the Postman Console (View > Show Postman Console): the token request failure is logged there.\n\n**What the tests check:** status and content type; the body against the JSON Schema generated from the contract (embedded in the variables `successSchema`, `briefSchema`, `errorSchema`); echoed account ID and masked number; newest first; amounts untouched; the brief contains no digit; error bodies are RFC 9457 problems with the right `errorCode`; 401 without a valid token. Tests named *model dependent* or about *enrichmentStatus COMPLETE* fail when the AI service is down or a model ignores the prompt; the rest still pass.\n\nThe caller needs scope `insights:read` and the `insights` or `admin` role (otherwise 403). Newman: `newman run insights-api.postman_collection.json --env-var baseUrl=... --env-var accessToken=...`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Collection pre-request: makes sure there is a usable access token, then runs before every request.",
+          "// Option A: paste a token into the collection variable accessToken (leave tokenUrl, clientId, clientSecret empty).",
+          "// Option B: fill tokenUrl, clientId and clientSecret (OAuth 2.0 client credentials); this script fetches and renews the token.",
+          "const v = pm.collectionVariables;",
+          "const baseUrl = String(v.get('baseUrl') || '');",
+          "if (!baseUrl || /\\.example(\\/|:|$)/.test(baseUrl)) {",
+          "  throw new Error('Set the baseUrl collection variable to the address of the Insights API (everything before /accounts, for example https://HOST/insights/v1).');",
+          "}",
+          "const tokenUrl = v.get('tokenUrl'), clientId = v.get('clientId'), clientSecret = v.get('clientSecret');",
+          "if (!tokenUrl || !clientId || !clientSecret) { return; }                       // option A: use accessToken as it is",
+          "const expiresAt = Number(v.get('tokenExpiresAt') || 0);",
+          "if (v.get('accessToken') && Date.now() < expiresAt - 30000) { return; }         // still valid",
+          "const scope = String(v.get('scope') || '').trim();",
+          "const form = [{ key: 'grant_type', value: 'client_credentials' }];",
+          "if (scope) form.push({ key: 'scope', value: scope });",
+          "const header = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' };",
+          "if ((v.get('clientAuth') || 'basic') === 'basic') {",
+          "  header.Authorization = 'Basic ' + CryptoJS.enc.Base64.stringify(CryptoJS.enc.Utf8.parse(clientId + ':' + clientSecret));",
+          "} else {",
+          "  form.push({ key: 'client_id', value: clientId }, { key: 'client_secret', value: clientSecret });",
+          "}",
+          "pm.sendRequest({ url: tokenUrl, method: 'POST', header: header, body: { mode: 'urlencoded', urlencoded: form } }, (err, res) => {",
+          "  let json = null;",
+          "  try { json = res && res.json(); } catch (e) { json = null; }",
+          "  if (err || !res || res.code !== 200 || !json || !json.access_token) {",
+          "    console.error('Token request failed: ' + (err ? err : 'HTTP ' + (res && res.code)) + '. Check tokenUrl, clientId, clientSecret and scope.');",
+          "    return;",
+          "  }",
+          "  v.set('accessToken', json.access_token);",
+          "  v.set('tokenExpiresAt', String(Date.now() + (Number(json.expires_in) || 300) * 1000));",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.demobank.example/insights/v1",
+      "type": "string",
+      "description": "Address of the Insights API: everything before /accounts, including the version. Replace the placeholder."
+    },
+    {
+      "key": "accountId",
+      "value": "1000123456",
+      "type": "string",
+      "description": "Account used by the requests. 1000123456 is C1001's checking account in the demo seed."
+    },
+    {
+      "key": "limit",
+      "value": "5",
+      "type": "string",
+      "description": "Transactions for the enriched-transactions requests (1 to 20)."
+    },
+    {
+      "key": "briefLimit",
+      "value": "20",
+      "type": "string",
+      "description": "Transactions described by the activity-brief requests (1 to 20)."
+    },
+    {
+      "key": "unknownAccountId",
+      "value": "1999999999",
+      "type": "string",
+      "description": "An account number that does not exist."
+    },
+    {
+      "key": "expectDemoSeed",
+      "value": "true",
+      "type": "string",
+      "description": "true: also assert the exact values of the demo seed (needs accountId 1000123456). false: skip those assertions."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "Option A: paste a bearer token here. Option B leaves it empty and fills the three variables below."
+    },
+    {
+      "key": "tokenUrl",
+      "value": "",
+      "type": "string",
+      "description": "Option B: OAuth 2.0 token endpoint (client credentials)."
+    },
+    {
+      "key": "clientId",
+      "value": "",
+      "type": "string",
+      "description": "Option B: client ID."
+    },
+    {
+      "key": "clientSecret",
+      "value": "",
+      "type": "string",
+      "description": "Option B: client secret. Enter it as the Current value so it is not synced."
+    },
+    {
+      "key": "scope",
+      "value": "insights:read",
+      "type": "string",
+      "description": "Scope requested with client credentials. Leave empty to ask for the client's default scopes."
+    },
+    {
+      "key": "clientAuth",
+      "value": "basic",
+      "type": "string",
+      "description": "basic: client credentials in an HTTP Basic header. body: in the request body."
+    },
+    {
+      "key": "tokenExpiresAt",
+      "value": "",
+      "type": "string",
+      "description": "Set by the scripts: when the fetched token expires (milliseconds since 1970)."
+    },
+    {
+      "key": "successSchema",
+      "value": "{\"title\":\"Enriched transactions: success response (200)\",\"description\":\"Body of GET /insights/v1/accounts/{accountId}/enriched-transactions when it returns 200. Generated from canonical-insights-api.openapi.yaml.\",\"type\":\"object\",\"required\":[\"accountId\",\"accountNumberMasked\",\"enrichmentStatus\",\"items\"],\"properties\":{\"accountId\":{\"type\":\"string\",\"examples\":[\"1000123456\"]},\"accountNumberMasked\":{\"type\":\"string\",\"examples\":[\"******3456\"]},\"enrichmentStatus\":{\"$ref\":\"#/definitions/EnrichmentStatus\"},\"items\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/definitions/EnrichedTransaction\"}}},\"definitions\":{\"EnrichmentStatus\":{\"type\":\"string\",\"description\":\"COMPLETE: the AI part worked (or there was nothing to label). UNAVAILABLE: the model could not be used or its answer was unusable; the core data in the response is still correct.\\n\",\"enum\":[\"COMPLETE\",\"UNAVAILABLE\"]},\"EnrichedTransaction\":{\"type\":\"object\",\"required\":[\"transactionId\",\"accountId\",\"postedDate\",\"type\",\"direction\",\"amount\",\"balanceAfter\",\"description\",\"merchantName\",\"category\"],\"properties\":{\"transactionId\":{\"type\":\"string\",\"examples\":[\"T0000010\"]},\"accountId\":{\"type\":\"string\",\"examples\":[\"1000123456\"]},\"postedDate\":{\"type\":\"string\",\"format\":\"date\",\"examples\":[\"2026-12-05\"]},\"type\":{\"type\":\"string\",\"enum\":[\"DEPOSIT\",\"WITHDRAWAL\",\"TRANSFER\",\"FEE\",\"CARD_PURCHASE\",\"ACH\",\"ADJUSTMENT\"],\"examples\":[\"CARD_PURCHASE\"]},\"direction\":{\"type\":\"string\",\"enum\":[\"DEBIT\",\"CREDIT\"],\"examples\":[\"DEBIT\"]},\"amount\":{\"allOf\":[{\"$ref\":\"#/definitions/Money\"}],\"description\":\"Signed. Negative for DEBIT, positive for CREDIT.\"},\"balanceAfter\":{\"$ref\":\"#/definitions/Money\"},\"description\":{\"type\":[\"string\",\"null\"],\"description\":\"The core's own description, unchanged.\",\"examples\":[\"ELECTRONICS PLAZA\"]},\"merchantName\":{\"type\":[\"string\",\"null\"],\"description\":\"Cleaned merchant, employer, landlord or lender name. Supplied by the backend when it can, otherwise an AI suggestion. Null when none applies or none is known.\\n\",\"examples\":[\"Electronics Plaza\"]},\"category\":{\"allOf\":[{\"$ref\":\"#/definitions/Category\"}],\"description\":\"AI suggestion. UNKNOWN when the model could not label the row or was unavailable.\"}}},\"Money\":{\"type\":\"object\",\"required\":[\"amount\",\"currency\"],\"additionalProperties\":false,\"properties\":{\"amount\":{\"type\":\"number\",\"description\":\"Decimal amount, at most 2 decimal places.\",\"examples\":[2543.12]},\"currency\":{\"type\":\"string\",\"pattern\":\"^[A-Z]{3}$\",\"examples\":[\"USD\"]}}},\"Category\":{\"type\":\"string\",\"enum\":[\"INCOME\",\"INTEREST\",\"TRANSFERS\",\"FEES\",\"HOUSING\",\"UTILITIES\",\"GROCERIES\",\"DINING\",\"TRANSPORT\",\"SHOPPING\",\"ENTERTAINMENT\",\"SUBSCRIPTIONS\",\"HEALTH\",\"TRAVEL\",\"CASH\",\"OTHER\",\"UNKNOWN\"]}}}",
+      "type": "string",
+      "description": "JSON Schema (draft-07, without the $schema keyword) generated from the contract: schemas/enriched-transactions.success.schema.json. Do not edit."
+    },
+    {
+      "key": "errorSchema",
+      "value": "{\"title\":\"Insights API: error response (400, 401, 403, 404, 429, 502, 503)\",\"description\":\"RFC 9457 problem details.\",\"type\":\"object\",\"required\":[\"type\",\"title\",\"status\",\"errorCode\"],\"properties\":{\"type\":{\"type\":\"string\",\"format\":\"uri\"},\"title\":{\"type\":\"string\"},\"status\":{\"type\":\"integer\"},\"detail\":{\"type\":\"string\"},\"instance\":{\"type\":\"string\"},\"errorCode\":{\"type\":\"string\",\"description\":\"Stable, machine-readable code. Clients and agents should branch on this.\",\"enum\":[\"VALIDATION_ERROR\",\"ACCOUNT_NOT_FOUND\",\"UNAUTHORIZED\",\"FORBIDDEN\",\"RATE_LIMITED\",\"BACKEND_ERROR\",\"BACKEND_UNAVAILABLE\"]},\"traceId\":{\"type\":\"string\"},\"errors\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/definitions/FieldError\"}}},\"definitions\":{\"FieldError\":{\"type\":\"object\",\"required\":[\"field\",\"message\"],\"properties\":{\"field\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"}}}}}",
+      "type": "string",
+      "description": "JSON Schema (draft-07, without the $schema keyword) generated from the contract: schemas/enriched-transactions.error.schema.json. Do not edit."
+    },
+    {
+      "key": "briefSchema",
+      "value": "{\"title\":\"Activity brief: success response (200)\",\"description\":\"Body of GET /insights/v1/accounts/{accountId}/activity-brief when it returns 200. The brief never contains a digit. Generated from canonical-insights-api.openapi.yaml.\",\"type\":\"object\",\"required\":[\"accountId\",\"accountNumberMasked\",\"enrichmentStatus\",\"basedOn\",\"brief\"],\"properties\":{\"accountId\":{\"type\":\"string\",\"examples\":[\"1000123456\"]},\"accountNumberMasked\":{\"type\":\"string\",\"examples\":[\"******3456\"]},\"enrichmentStatus\":{\"$ref\":\"#/definitions/EnrichmentStatus\"},\"basedOn\":{\"$ref\":\"#/definitions/BasedOn\"},\"brief\":{\"type\":[\"string\",\"null\"],\"maxLength\":500,\"pattern\":\"^[^0-9]*$\",\"description\":\"2 to 3 sentences, never containing a digit. Null when unavailable, dropped, or when there are no transactions.\"}},\"definitions\":{\"EnrichmentStatus\":{\"type\":\"string\",\"description\":\"COMPLETE: the AI part worked (or there was nothing to label). UNAVAILABLE: the model could not be used or its answer was unusable; the core data in the response is still correct.\\n\",\"enum\":[\"COMPLETE\",\"UNAVAILABLE\"]},\"BasedOn\":{\"type\":\"object\",\"required\":[\"transactionCount\",\"from\",\"to\"],\"properties\":{\"transactionCount\":{\"type\":\"integer\",\"description\":\"Number of transactions the brief describes.\",\"examples\":[20]},\"from\":{\"type\":[\"string\",\"null\"],\"format\":\"date\",\"description\":\"Posting date of the oldest of them (null when there are none).\",\"examples\":[\"2026-10-19\"]},\"to\":{\"type\":[\"string\",\"null\"],\"format\":\"date\",\"description\":\"Posting date of the newest of them (null when there are none).\",\"examples\":[\"2026-12-05\"]}}}}}",
+      "type": "string",
+      "description": "JSON Schema (draft-07, without the $schema keyword) generated from the contract: schemas/activity-brief.success.schema.json. Do not edit."
+    }
+  ],
+  "item": [
+    {
+      "name": "1 Enriched transactions",
+      "item": [
+        {
+          "name": "Enriched transactions (limit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = Number(v.get('limit'));",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('successSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('Returns between 1 and limit items', () => {",
+                  "  pm.expect(body.items.length).to.be.above(0);",
+                  "  pm.expect(body.items.length).to.be.at.most(limit);",
+                  "});",
+                  "pm.test('Items are newest first', () => {",
+                  "  const dates = body.items.map((i) => i.postedDate);",
+                  "  pm.expect(dates).to.eql(dates.slice().sort().reverse());",
+                  "});",
+                  "pm.test('Amounts and balances are numbers (the model never touches them)', () => body.items.forEach((i) => {",
+                  "  pm.expect(i.amount.amount).to.be.a('number');",
+                  "  pm.expect(i.balanceAfter.amount).to.be.a('number');",
+                  "}));",
+                  "pm.test('Amounts are in USD', () => body.items.forEach((i) => pm.expect(i.amount.currency).to.equal('USD')));",
+                  "pm.test('AI enrichment worked (enrichmentStatus COMPLETE)', () => pm.expect(body.enrichmentStatus).to.equal('COMPLETE'));",
+                  "pm.test('When the model is unavailable no row carries a label', () => {",
+                  "  if (body.enrichmentStatus === 'UNAVAILABLE') body.items.forEach((i) => pm.expect(i.category).to.equal('UNKNOWN'));",
+                  "});",
+                  "pm.test('Model follows the prompt: transfers are TRANSFERS, fees are FEES (model dependent)', () => {",
+                  "  if (body.enrichmentStatus !== 'COMPLETE') return;",
+                  "  body.items.forEach((i) => {",
+                  "    if (i.type === 'TRANSFER') pm.expect(i.category).to.equal('TRANSFERS');",
+                  "    if (i.type === 'FEE') pm.expect(i.category).to.equal('FEES');",
+                  "  });",
+                  "});",
+                  "pm.test('Demo seed: newest row is ELECTRONICS PLAZA, -150.75 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo) return;",
+                  "  pm.expect(body.items[0].description).to.equal('ELECTRONICS PLAZA');",
+                  "  pm.expect(body.items[0].amount.amount).to.equal(-150.75);",
+                  "  pm.expect(body.items[0].postedDate).to.equal('2026-12-05');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit={{limit}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "{{limit}}"
+                }
+              ]
+            },
+            "description": "The latest `limit` transactions with a cleaned merchantName and a category per row. Core fields are unchanged."
+          }
+        },
+        {
+          "name": "Enriched transactions (default limit 10)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = 10;",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('successSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('Returns between 1 and limit items', () => {",
+                  "  pm.expect(body.items.length).to.be.above(0);",
+                  "  pm.expect(body.items.length).to.be.at.most(limit);",
+                  "});",
+                  "pm.test('Items are newest first', () => {",
+                  "  const dates = body.items.map((i) => i.postedDate);",
+                  "  pm.expect(dates).to.eql(dates.slice().sort().reverse());",
+                  "});",
+                  "pm.test('Amounts and balances are numbers (the model never touches them)', () => body.items.forEach((i) => {",
+                  "  pm.expect(i.amount.amount).to.be.a('number');",
+                  "  pm.expect(i.balanceAfter.amount).to.be.a('number');",
+                  "}));",
+                  "pm.test('Amounts are in USD', () => body.items.forEach((i) => pm.expect(i.amount.currency).to.equal('USD')));",
+                  "pm.test('AI enrichment worked (enrichmentStatus COMPLETE)', () => pm.expect(body.enrichmentStatus).to.equal('COMPLETE'));",
+                  "pm.test('When the model is unavailable no row carries a label', () => {",
+                  "  if (body.enrichmentStatus === 'UNAVAILABLE') body.items.forEach((i) => pm.expect(i.category).to.equal('UNKNOWN'));",
+                  "});",
+                  "pm.test('Model follows the prompt: transfers are TRANSFERS, fees are FEES (model dependent)', () => {",
+                  "  if (body.enrichmentStatus !== 'COMPLETE') return;",
+                  "  body.items.forEach((i) => {",
+                  "    if (i.type === 'TRANSFER') pm.expect(i.category).to.equal('TRANSFERS');",
+                  "    if (i.type === 'FEE') pm.expect(i.category).to.equal('FEES');",
+                  "  });",
+                  "});",
+                  "pm.test('Demo seed: newest row is ELECTRONICS PLAZA, -150.75 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo) return;",
+                  "  pm.expect(body.items[0].description).to.equal('ELECTRONICS PLAZA');",
+                  "  pm.expect(body.items[0].amount.amount).to.equal(-150.75);",
+                  "  pm.expect(body.items[0].postedDate).to.equal('2026-12-05');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ]
+            },
+            "description": "No limit parameter: the API default of 10 applies."
+          }
+        },
+        {
+          "name": "Enriched transactions (limit 20, the maximum)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = 20;",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('successSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('Returns between 1 and limit items', () => {",
+                  "  pm.expect(body.items.length).to.be.above(0);",
+                  "  pm.expect(body.items.length).to.be.at.most(limit);",
+                  "});",
+                  "pm.test('Items are newest first', () => {",
+                  "  const dates = body.items.map((i) => i.postedDate);",
+                  "  pm.expect(dates).to.eql(dates.slice().sort().reverse());",
+                  "});",
+                  "pm.test('Amounts and balances are numbers (the model never touches them)', () => body.items.forEach((i) => {",
+                  "  pm.expect(i.amount.amount).to.be.a('number');",
+                  "  pm.expect(i.balanceAfter.amount).to.be.a('number');",
+                  "}));",
+                  "pm.test('Amounts are in USD', () => body.items.forEach((i) => pm.expect(i.amount.currency).to.equal('USD')));",
+                  "pm.test('AI enrichment worked (enrichmentStatus COMPLETE)', () => pm.expect(body.enrichmentStatus).to.equal('COMPLETE'));",
+                  "pm.test('When the model is unavailable no row carries a label', () => {",
+                  "  if (body.enrichmentStatus === 'UNAVAILABLE') body.items.forEach((i) => pm.expect(i.category).to.equal('UNKNOWN'));",
+                  "});",
+                  "pm.test('Model follows the prompt: transfers are TRANSFERS, fees are FEES (model dependent)', () => {",
+                  "  if (body.enrichmentStatus !== 'COMPLETE') return;",
+                  "  body.items.forEach((i) => {",
+                  "    if (i.type === 'TRANSFER') pm.expect(i.category).to.equal('TRANSFERS');",
+                  "    if (i.type === 'FEE') pm.expect(i.category).to.equal('FEES');",
+                  "  });",
+                  "});",
+                  "pm.test('Demo seed: newest row is ELECTRONICS PLAZA, -150.75 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo) return;",
+                  "  pm.expect(body.items[0].description).to.equal('ELECTRONICS PLAZA');",
+                  "  pm.expect(body.items[0].amount.amount).to.equal(-150.75);",
+                  "  pm.expect(body.items[0].postedDate).to.equal('2026-12-05');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "The largest allowed page."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Activity brief",
+      "item": [
+        {
+          "name": "Activity brief (briefLimit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = Number(v.get('briefLimit'));",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('briefSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('basedOn comes from the transactions: 1 to limit of them, from is not after to', () => {",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.above(0);",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.at.most(limit);",
+                  "  pm.expect(body.basedOn.from <= body.basedOn.to).to.be.true;",
+                  "});",
+                  "pm.test('AI brief produced (enrichmentStatus COMPLETE and a brief)', () => {",
+                  "  pm.expect(body.enrichmentStatus).to.equal('COMPLETE');",
+                  "  pm.expect(body.brief).to.be.a('string');",
+                  "});",
+                  "pm.test('The brief contains no digit at all', () => {",
+                  "  if (body.brief !== null) pm.expect(body.brief).to.match(/^[^0-9]*$/);",
+                  "});",
+                  "pm.test('When the brief is null the status is UNAVAILABLE', () => {",
+                  "  if (body.brief === null) pm.expect(body.enrichmentStatus).to.equal('UNAVAILABLE');",
+                  "});",
+                  "pm.test('Demo seed: basedOn covers 2026-10-19 to 2026-12-05 for the latest 20 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo || limit !== 20) return;",
+                  "  pm.expect(body.basedOn).to.eql({ transactionCount: 20, from: '2026-10-19', to: '2026-12-05' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/activity-brief?limit={{briefLimit}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "activity-brief"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "{{briefLimit}}"
+                }
+              ]
+            },
+            "description": "A 2 to 3 sentence brief of the latest transactions. The brief never contains a digit; basedOn says what it covers."
+          }
+        },
+        {
+          "name": "Activity brief (limit 5)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = 5;",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('briefSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('basedOn comes from the transactions: 1 to limit of them, from is not after to', () => {",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.above(0);",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.at.most(limit);",
+                  "  pm.expect(body.basedOn.from <= body.basedOn.to).to.be.true;",
+                  "});",
+                  "pm.test('AI brief produced (enrichmentStatus COMPLETE and a brief)', () => {",
+                  "  pm.expect(body.enrichmentStatus).to.equal('COMPLETE');",
+                  "  pm.expect(body.brief).to.be.a('string');",
+                  "});",
+                  "pm.test('The brief contains no digit at all', () => {",
+                  "  if (body.brief !== null) pm.expect(body.brief).to.match(/^[^0-9]*$/);",
+                  "});",
+                  "pm.test('When the brief is null the status is UNAVAILABLE', () => {",
+                  "  if (body.brief === null) pm.expect(body.enrichmentStatus).to.equal('UNAVAILABLE');",
+                  "});",
+                  "pm.test('Demo seed: basedOn covers 2026-10-19 to 2026-12-05 for the latest 20 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo || limit !== 20) return;",
+                  "  pm.expect(body.basedOn).to.eql({ transactionCount: 20, from: '2026-10-19', to: '2026-12-05' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/activity-brief?limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "activity-brief"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "description": "A smaller window."
+          }
+        },
+        {
+          "name": "Activity brief (default limit)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Content type is JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "const v = pm.collectionVariables;",
+                  "const demo = v.get('expectDemoSeed') === 'true' && v.get('accountId') === '1000123456';",
+                  "",
+                  "const limit = 20;",
+                  "pm.test('Body matches the success JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('briefSchema'))));",
+                  "pm.test('accountId echoes the path', () => pm.expect(body.accountId).to.equal(v.get('accountId')));",
+                  "pm.test('The masked account number shows only the last 4 digits', () => pm.expect(body.accountNumberMasked).to.match(/^\\*+[0-9]{4}$/));",
+                  "pm.test('basedOn comes from the transactions: 1 to limit of them, from is not after to', () => {",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.above(0);",
+                  "  pm.expect(body.basedOn.transactionCount).to.be.at.most(limit);",
+                  "  pm.expect(body.basedOn.from <= body.basedOn.to).to.be.true;",
+                  "});",
+                  "pm.test('AI brief produced (enrichmentStatus COMPLETE and a brief)', () => {",
+                  "  pm.expect(body.enrichmentStatus).to.equal('COMPLETE');",
+                  "  pm.expect(body.brief).to.be.a('string');",
+                  "});",
+                  "pm.test('The brief contains no digit at all', () => {",
+                  "  if (body.brief !== null) pm.expect(body.brief).to.match(/^[^0-9]*$/);",
+                  "});",
+                  "pm.test('When the brief is null the status is UNAVAILABLE', () => {",
+                  "  if (body.brief === null) pm.expect(body.enrichmentStatus).to.equal('UNAVAILABLE');",
+                  "});",
+                  "pm.test('Demo seed: basedOn covers 2026-10-19 to 2026-12-05 for the latest 20 (set expectDemoSeed to false for other data)', () => {",
+                  "  if (!demo || limit !== 20) return;",
+                  "  pm.expect(body.basedOn).to.eql({ transactionCount: 20, from: '2026-10-19', to: '2026-12-05' });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/activity-brief",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "activity-brief"
+              ]
+            },
+            "description": "No limit parameter: the API default of 20 applies."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Errors",
+      "item": [
+        {
+          "name": "Enriched: limit 0 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is VALIDATION_ERROR and status in the body is 400', () => {",
+                  "  pm.expect(body.errorCode).to.equal('VALIDATION_ERROR');",
+                  "  pm.expect(body.status).to.equal(400);",
+                  "});",
+                  "pm.test('errors[] names the field limit', () => pm.expect(body.errors.map((e) => e.field)).to.include('limit'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Out of range."
+          }
+        },
+        {
+          "name": "Enriched: limit 21 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is VALIDATION_ERROR and status in the body is 400', () => {",
+                  "  pm.expect(body.errorCode).to.equal('VALIDATION_ERROR');",
+                  "  pm.expect(body.status).to.equal(400);",
+                  "});",
+                  "pm.test('errors[] names the field limit', () => pm.expect(body.errors.map((e) => e.field)).to.include('limit'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit=21",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "21"
+                }
+              ]
+            },
+            "description": "Above the maximum of 20."
+          }
+        },
+        {
+          "name": "Enriched: malformed accountId -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is VALIDATION_ERROR and status in the body is 400', () => {",
+                  "  pm.expect(body.errorCode).to.equal('VALIDATION_ERROR');",
+                  "  pm.expect(body.status).to.equal(400);",
+                  "});",
+                  "pm.test('errors[] names the field accountId', () => pm.expect(body.errors.map((e) => e.field)).to.include('accountId'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/abc/enriched-transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "abc",
+                "enriched-transactions"
+              ]
+            },
+            "description": "Account IDs are 6 to 17 digits."
+          }
+        },
+        {
+          "name": "Enriched: unknown account -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is ACCOUNT_NOT_FOUND and status in the body is 404', () => {",
+                  "  pm.expect(body.errorCode).to.equal('ACCOUNT_NOT_FOUND');",
+                  "  pm.expect(body.status).to.equal(404);",
+                  "});",
+                  "pm.test('instance is the Insights path of this request', () => pm.expect(body.instance).to.include('/accounts/' + v.get('unknownAccountId') + '/enriched-transactions'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{unknownAccountId}}/enriched-transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{unknownAccountId}}",
+                "enriched-transactions"
+              ]
+            },
+            "description": "No such account."
+          }
+        },
+        {
+          "name": "Brief: limit 0 -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is VALIDATION_ERROR and status in the body is 400', () => {",
+                  "  pm.expect(body.errorCode).to.equal('VALIDATION_ERROR');",
+                  "  pm.expect(body.status).to.equal(400);",
+                  "});",
+                  "pm.test('errors[] names the field limit', () => pm.expect(body.errors.map((e) => e.field)).to.include('limit'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/activity-brief?limit=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "activity-brief"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                }
+              ]
+            },
+            "description": "Out of range."
+          }
+        },
+        {
+          "name": "Brief: unknown account -> 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const v = pm.collectionVariables;",
+                  "let body = {};",
+                  "try { body = pm.response.json(); } catch (e) { body = {}; }",
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Content type is application/problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+                  "pm.test('Body matches the error JSON Schema', () => pm.response.to.have.jsonSchema(JSON.parse(v.get('errorSchema'))));",
+                  "pm.test('errorCode is ACCOUNT_NOT_FOUND and status in the body is 404', () => {",
+                  "  pm.expect(body.errorCode).to.equal('ACCOUNT_NOT_FOUND');",
+                  "  pm.expect(body.status).to.equal(404);",
+                  "});",
+                  "pm.test('instance is the Insights path of this request', () => pm.expect(body.instance).to.include('/accounts/' + v.get('unknownAccountId') + '/activity-brief'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{unknownAccountId}}/activity-brief",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{unknownAccountId}}",
+                "activity-brief"
+              ]
+            },
+            "description": "No such account."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Security",
+      "item": [
+        {
+          "name": "No credentials -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('If the body is a problem it says UNAUTHORIZED', () => {",
+                  "  let b = null;",
+                  "  try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "  if (b && b.errorCode) pm.expect(b.errorCode).to.equal('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Sent without an Authorization header. Needs the gateway (or API) to enforce authentication.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Invalid token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('If the body is a problem it says UNAUTHORIZED', () => {",
+                  "  let b = null;",
+                  "  try { b = pm.response.json(); } catch (e) { b = null; }",
+                  "  if (b && b.errorCode) pm.expect(b.errorCode).to.equal('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/enriched-transactions?limit=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "enriched-transactions"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Sent with a token that is not valid.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not-a-valid-token",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
